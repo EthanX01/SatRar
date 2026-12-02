@@ -29,6 +29,7 @@ endif()
 
 add_library(satrar_v2_solver STATIC
     src/solver/GateNet.cpp
+    src/solver/GateRules.cpp
     src/solver/SolverSession.cpp
 )
 target_link_libraries(satrar_v2_solver PUBLIC satrar_v2_aig)
@@ -93,6 +94,9 @@ add_library(satrar_v2_verify STATIC
     src/rar/ExportAag.cpp
 )
 target_link_libraries(satrar_v2_verify PUBLIC satrar_v2_aig satrar_v2_rar)
+set(SATRAR_ABC_EXECUTABLE "${CMAKE_CURRENT_SOURCE_DIR}/../satrar-cpp/tools/abc/bin/yosys-abc.exe"
+    CACHE FILEPATH "ABC executable used for equivalence checks")
+target_compile_definitions(satrar_v2_verify PRIVATE SATRAR_CONFIGURED_ABC="${SATRAR_ABC_EXECUTABLE}")
 if(SATRAR_BUILD_CADICAL)
     add_dependencies(satrar_v2_verify satrar_cadical)
     target_compile_definitions(satrar_v2_verify PRIVATE SATRAR_BUNDLED_CADICAL="$<TARGET_FILE:satrar_cadical>")
@@ -110,6 +114,7 @@ if(MSVC)
 endif()
 
 satrar_v2_test(test_gate_bcp tests/test_gate_bcp.cpp satrar_v2_solver)
+satrar_v2_test(test_gate_rules tests/test_gate_rules.cpp satrar_v2_solver)
 satrar_v2_test(test_fault_ma tests/test_fault_ma.cpp satrar_v2_rar)
 satrar_v2_test(test_rar_anchors tests/test_rar_anchors.cpp satrar_v2_rar)
 satrar_v2_test(test_exact tests/test_exact.cpp satrar_v2_rar)

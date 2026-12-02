@@ -27,8 +27,7 @@ std::filesystem::path temporaryFor(const std::filesystem::path& destination) {
 }  // namespace
 
 ExportResult exportVerifiedAag(const aig::Circuit& original, const aig::Circuit& rewritten,
-                               const std::filesystem::path& destination,
-                               const sat::SatBackend& backend, const ExportOptions& options) {
+                               const std::filesystem::path& destination, const ExportOptions& options) {
     ExportResult result;
     const auto temporary = temporaryFor(destination);
     const auto cleanup = [&] {
@@ -56,7 +55,7 @@ ExportResult exportVerifiedAag(const aig::Circuit& original, const aig::Circuit&
         // The CEC input is what a later reader of the published file would see.
         const auto reloaded = aig::AagParser::parseFile(temporary.string());
         reloaded.validate();
-        const auto check = EquivalenceChecker(backend).check(original, reloaded, options.timeoutSeconds);
+        const auto check = EquivalenceChecker().check(original, reloaded, options.timeoutSeconds);
         result.roundTrip = check.verdict;
         if (check.verdict != EquivalenceVerdict::Equivalent) {
             result.message = std::string("export round-trip CEC ") +

@@ -4,7 +4,6 @@
 #include "satrar/rar/ExportAag.hpp"
 #include "satrar/rar/RarVerifier.hpp"
 #include "satrar/rar/SatRarEngine.hpp"
-#include "satrar/sat/CadicalBackend.hpp"
 #include "satrar/solver/SolverSession.hpp"
 
 #include <array>
@@ -354,8 +353,7 @@ void CommandShell::commandRar(const std::string& command, std::istringstream& re
          << (stats.limitReached ? "limited" : stats.targetConflict ? "target_conflict" : "complete")
          << '\n';
     const bool verify = command == "rar_verify";
-    const sat::CadicalBackend backend;
-    const rar::RarVerifier verifier(backend);
+    const rar::RarVerifier verifier;
     std::size_t accepted = 0;
     std::size_t rejected = 0;
     for (std::size_t i = 0; i < candidates_.size(); ++i) {
@@ -392,8 +390,7 @@ void CommandShell::commandApply(std::istringstream& rest) {
     if (index >= candidates_.size()) {
         throw std::invalid_argument("candidate id is out of range");
     }
-    const sat::CadicalBackend backend;
-    const rar::RarVerifier verifier(backend);
+    const rar::RarVerifier verifier;
     const auto verified = verifier.verify(context_->circuit(), candidates_[index], seconds);
     if (verified.acceptance != rar::RarAcceptance::Accepted || !verified.rewritten) {
         out_ << "rar_apply=" << rar::rarAcceptanceName(verified.acceptance)
@@ -404,7 +401,7 @@ void CommandShell::commandApply(std::istringstream& rest) {
     rar::ExportOptions options;
     options.timeoutSeconds = seconds;
     const auto published =
-        rar::exportVerifiedAag(context_->circuit(), *verified.rewritten, path, backend, options);
+        rar::exportVerifiedAag(context_->circuit(), *verified.rewritten, path, options);
     out_ << "rar_apply=" << (published.published ? "verified_equivalent" : "not_published") << " candidate="
          << index << ' ' << published.message << '\n';
 }

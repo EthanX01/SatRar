@@ -3,7 +3,6 @@
 
 #include "satrar/aig/Circuit.hpp"
 #include "satrar/rar/EquivalenceChecker.hpp"
-#include "satrar/sat/SatBackend.hpp"
 
 #include <filesystem>
 #include <functional>
@@ -31,7 +30,6 @@ struct ExportResult {
 [[nodiscard]] ExportResult exportVerifiedAag(const aig::Circuit& original,
                                               const aig::Circuit& rewritten,
                                               const std::filesystem::path& destination,
-                                              const sat::SatBackend& backend,
                                               const ExportOptions& options = {});
 
 }  // namespace satrar::rar

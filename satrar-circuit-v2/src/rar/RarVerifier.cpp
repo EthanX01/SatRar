@@ -62,7 +62,7 @@ RarVerificationResult RarVerifier::verify(const aig::Circuit& golden, const Alte
         result.message = std::string(rarStageName(stage)) + ": " + stageResult.message;
     };
 
-    const EquivalenceChecker checker(backend_);
+    const EquivalenceChecker checker;
 
     // Stage 1: N0 == N1 (alternative added, target pin still present).
     std::optional<aig::Circuit> added;

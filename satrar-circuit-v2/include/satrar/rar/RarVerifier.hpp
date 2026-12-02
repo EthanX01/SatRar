@@ -31,7 +31,7 @@ struct RarVerificationResult {
 
 class RarVerifier {
 public:
-    explicit RarVerifier(const sat::SatBackend& backend) : backend_(backend) {}
+    RarVerifier() = default;
     [[nodiscard]] RarVerificationResult verify(
         const aig::Circuit& golden, const Alternative& alt,
         std::optional<std::uint32_t> timeout = std::nullopt) const;
@@ -42,7 +42,6 @@ public:
     }
 
 private:
-    const sat::SatBackend& backend_;
 };
 
 }  // namespace satrar::rar
