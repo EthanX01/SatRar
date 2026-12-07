@@ -128,12 +128,17 @@ private:
     std::vector<aig::Literal> assumptions_;
     std::vector<std::vector<aig::Literal>> clauses_;
     std::vector<std::vector<std::uint32_t>> clauseByVar_;
+    std::vector<std::uint32_t> touchedClauseVars_;
     ConflictInfo conflict_;
     SessionStats stats_;
     std::size_t qhead_ = 0;
+    std::size_t rootTrailSize_ = 0;
+    bool rootInconsistent_ = false;
     bool inconsistent_ = false;
     bool cdcl_ = false;
     bool constructing_ = false;
+    mutable std::vector<std::uint32_t> walkStamp_;
+    mutable std::uint32_t walkGen_ = 0;
 
     void resetAssignments();
     void seedRoot();
@@ -146,8 +151,7 @@ private:
     void clearConflict() { conflict_ = {}; }
     [[nodiscard]] std::vector<aig::Literal> analyze() const;
     [[nodiscard]] std::uint32_t backjumpLevel(const std::vector<aig::Literal>& clause) const;
-    void walk(aig::Literal assignedTrue, std::vector<aig::Literal>& support,
-              std::vector<char>& seen) const;
+    void walk(aig::Literal assignedTrue, std::vector<aig::Literal>& support, std::uint32_t stamp) const;
     [[nodiscard]] std::uint32_t denseOf(aig::Literal lit) const;
     [[nodiscard]] static bool sameLit(aig::Literal a, aig::Literal b) noexcept { return a == b; }
 };

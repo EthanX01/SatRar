@@ -41,6 +41,7 @@ public:
         Edge right;
         aig::NodeId node = aig::kInvalidNodeId;
         std::uint32_t aigVar = 0;
+        bool aliased = false;
     };
 
     [[nodiscard]] const Gate& gate(std::uint32_t index) const { return gates_.at(index); }
@@ -58,6 +59,7 @@ private:
     std::vector<std::uint32_t> aigOf_;
     std::vector<char> isPi_;
     std::vector<std::uint32_t> pis_;
+    std::vector<std::uint32_t> denseByAig_;
     std::unordered_map<std::uint32_t, std::uint32_t> denseOf_;
     std::vector<Gate> gates_;
     std::vector<std::vector<std::uint32_t>> incident_;

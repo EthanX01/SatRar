@@ -20,4 +20,8 @@ struct GatePropagation {
 [[nodiscard]] GatePropagation propagateGate(GateKind kind, const std::vector<std::optional<bool>>& inputs,
                                             std::optional<bool> output);
 
+/// Allocation-free in-place closure over pins[0..inputCount-1] (inputs) and pins[inputCount] (output).
+/// Returns false on conflict.
+[[nodiscard]] bool propagateGateInPlace(GateKind kind, std::optional<bool>* pins, std::size_t inputCount);
+
 }  // namespace satrar::solver

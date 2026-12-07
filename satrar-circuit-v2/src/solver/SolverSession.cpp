@@ -4,6 +4,7 @@
 #include "satrar/solver/GateRules.hpp"
 
 #include <algorithm>
+#include <array>
 #include <unordered_set>
 
 namespace satrar::solver {
@@ -61,8 +62,11 @@ SolverSession::SolverSession(const GateNet& net) : net_(net) {
     values_.assign(net_.signalCount(), 0);
     trailIndex_.assign(net_.signalCount(), kNoTrail);
     clauseByVar_.assign(net_.signalCount(), {});
+    walkStamp_.assign(net_.signalCount(), 0);
     constructing_ = true;
     seedRoot();
+    rootTrailSize_ = trail_.size();
+    rootInconsistent_ = inconsistent_;
     constructing_ = false;
 }
 
@@ -98,9 +102,10 @@ void SolverSession::resetAssignments() {
     stats_.learnedClauses = learnedCount;
     assumptions_.clear();
     clauses_.clear();
-    for (auto& list : clauseByVar_) {
-        list.clear();
+    for (const auto var : touchedClauseVars_) {
+        clauseByVar_[var].clear();
     }
+    touchedClauseVars_.clear();
     seedRoot();
     for (const auto& clause : learned) {
         (void)addClause(clause);
@@ -115,12 +120,32 @@ void SolverSession::resetAssignments() {
 
 void SolverSession::forgetLearned() {
     clauses_.clear();
-    for (auto& list : clauseByVar_) {
-        list.clear();
+    for (const auto var : touchedClauseVars_) {
+        clauseByVar_[var].clear();
     }
+    touchedClauseVars_.clear();
     stats_.learnedClauses = 0;
     assumptions_.clear();
-    seedRoot();
+    if (rootInconsistent_) {
+        seedRoot();
+        return;
+    }
+    while (trail_.size() > rootTrailSize_) {
+        const auto dense = denseOf(trail_.back().lit);
+        if (dense != 0) {
+            values_[dense] = 0;
+            trailIndex_[dense] = kNoTrail;
+        }
+        trail_.pop_back();
+        trailLits_.pop_back();
+    }
+    marks_.clear();
+    marks_.push_back(Mark{0, 0, false});
+    marks_.push_back(Mark{rootTrailSize_, rootTrailSize_, false});
+    qhead_ = rootTrailSize_;
+    inconsistent_ = false;
+    clearConflict();
+    stats_.rootAssignments = rootTrailSize_;
 }
 
 std::uint32_t SolverSession::contextLevel() const noexcept {
@@ -406,28 +431,112 @@ bool SolverSession::propagateGate(std::uint32_t index) {
 bool SolverSession::propagateByRule(std::uint32_t index) {
     ++stats_.incidentGateVisits;
     const auto& gate = net_.gate(index);
-    std::vector<GateNet::Edge> edges = gate.inputs;
-    edges.push_back(GateNet::Edge{gate.out, false});
-    const auto logical = [&](GateNet::Edge edge) -> std::optional<bool> {
+    const std::size_t inputCount = gate.inputs.size();
+    const std::size_t pinCount = inputCount + 1;
+    const auto edgeAt = [&](std::size_t pin) noexcept -> GateNet::Edge {
+        return pin < inputCount ? gate.inputs[pin] : GateNet::Edge{gate.out, false};
+    };
+    const auto logical = [&](GateNet::Edge edge) noexcept -> std::optional<bool> {
         if (edge.var == 0) {
             return edge.negated;
         }
-        if (values_[edge.var] == 0) {
+        const auto v = values_[edge.var];
+        if (v == 0) {
             return std::nullopt;
         }
-        const bool positive = values_[edge.var] > 0;
+        const bool positive = v > 0;
         return edge.negated ? !positive : positive;
     };
-    std::vector<std::optional<bool>> before;
-    before.reserve(edges.size());
-    for (const auto edge : edges) {
-        before.push_back(logical(edge));
+
+    constexpr std::size_t kStackPins = 16;
+    std::array<std::optional<bool>, kStackPins> beforeStack{};
+    std::array<std::optional<bool>, kStackPins> forcedStack{};
+    std::vector<std::optional<bool>> beforeHeap;
+    std::vector<std::optional<bool>> forcedHeap;
+    std::optional<bool>* before = beforeStack.data();
+    std::optional<bool>* forced = forcedStack.data();
+    if (pinCount > kStackPins) {
+        beforeHeap.resize(pinCount);
+        forcedHeap.resize(pinCount);
+        before = beforeHeap.data();
+        forced = forcedHeap.data();
     }
-    const auto pinLit = [&](std::size_t pin) { return net_.literalOf(edges[pin].var, edges[pin].negated); };
+    for (std::size_t pin = 0; pin < pinCount; ++pin) {
+        before[pin] = logical(edgeAt(pin));
+        forced[pin] = before[pin];
+    }
+
+    bool conflict = false;
+    if (!gate.aliased) {
+        conflict = !satrar::solver::propagateGateInPlace(gate.kind, forced, inputCount);
+    } else {
+        for (std::size_t pin = 0; pin < pinCount; ++pin) {
+            forced[pin].reset();
+        }
+        std::vector<std::uint32_t> vars;
+        vars.reserve(pinCount);
+        for (std::size_t pin = 0; pin < pinCount; ++pin) {
+            const auto var = edgeAt(pin).var;
+            if (var != 0 && std::find(vars.begin(), vars.end(), var) == vars.end()) {
+                vars.push_back(var);
+            }
+        }
+        if (vars.size() > 16) {
+            conflict = true;
+        }
+        bool any = false;
+        const auto models = 1u << vars.size();
+        std::vector<bool> values(pinCount);
+        std::vector<bool> inputs(inputCount);
+        for (std::uint32_t mask = 0; mask < models && !conflict; ++mask) {
+            bool consistent = true;
+            for (std::size_t pin = 0; pin < pinCount; ++pin) {
+                const auto edge = edgeAt(pin);
+                if (edge.var == 0) {
+                    values[pin] = edge.negated;
+                } else {
+                    const auto at = static_cast<std::size_t>(std::find(vars.begin(), vars.end(), edge.var) - vars.begin());
+                    const bool positive = ((mask >> at) & 1u) != 0;
+                    values[pin] = edge.negated ? !positive : positive;
+                }
+                if (before[pin] && *before[pin] != values[pin]) {
+                    consistent = false;
+                }
+            }
+            if (!consistent) {
+                continue;
+            }
+            for (std::size_t pin = 0; pin < inputCount; ++pin) {
+                inputs[pin] = values[pin];
+            }
+            if (values[inputCount] != aig::evaluateGate(gate.kind, inputs)) {
+                continue;
+            }
+            if (!any) {
+                for (std::size_t pin = 0; pin < pinCount; ++pin) {
+                    forced[pin] = values[pin];
+                }
+                any = true;
+            } else {
+                for (std::size_t pin = 0; pin < pinCount; ++pin) {
+                    if (forced[pin] && *forced[pin] != values[pin]) {
+                        forced[pin].reset();
+                    }
+                }
+            }
+        }
+        conflict = !any;
+    }
+
+    const auto pinLit = [&](std::size_t pin) {
+        const auto edge = edgeAt(pin);
+        return net_.literalOf(edge.var, edge.negated);
+    };
     const auto antecedents = [&] {
         std::vector<aig::Literal> clause;
-        for (std::size_t pin = 0; pin < before.size(); ++pin) {
-            if (!before[pin] || edges[pin].var == 0) {
+        clause.reserve(pinCount);
+        for (std::size_t pin = 0; pin < pinCount; ++pin) {
+            if (!before[pin] || edgeAt(pin).var == 0) {
                 continue;
             }
             clause.push_back(*before[pin] ? ~pinLit(pin) : pinLit(pin));
@@ -437,78 +546,11 @@ bool SolverSession::propagateByRule(std::uint32_t index) {
     auto imply = [&](aig::Literal lit, std::vector<aig::Literal> clause) {
         return enqueue(lit, constructing_ ? ReasonKind::Root : ReasonKind::Gate, std::move(clause), 0);
     };
-    bool aliased = false;
-    for (std::size_t i = 0; i < edges.size() && !aliased; ++i) {
-        for (std::size_t j = i + 1; j < edges.size(); ++j) {
-            if (edges[i].var != 0 && edges[i].var == edges[j].var) {
-                aliased = true;
-                break;
-            }
-        }
-    }
-    std::vector<std::optional<bool>> forced(edges.size());
-    bool conflict = false;
-    if (!aliased) {
-        std::vector<std::optional<bool>> inputs(before.begin(), before.end() - 1);
-        const auto closed = satrar::solver::propagateGate(gate.kind, inputs, before.back());
-        conflict = closed.conflict;
-        if (!conflict) {
-            forced = closed.pins;
-        }
-    } else {
-        std::vector<std::uint32_t> vars;
-        for (const auto edge : edges) {
-            if (edge.var != 0 && std::find(vars.begin(), vars.end(), edge.var) == vars.end()) {
-                vars.push_back(edge.var);
-            }
-        }
-        if (vars.size() > 16) {
-            conflict = true;
-        }
-        bool any = false;
-        const auto models = 1u << vars.size();
-        for (std::uint32_t mask = 0; mask < models && !conflict; ++mask) {
-            std::vector<bool> values(edges.size());
-            bool consistent = true;
-            for (std::size_t pin = 0; pin < edges.size(); ++pin) {
-                if (edges[pin].var == 0) {
-                    values[pin] = edges[pin].negated;
-                } else {
-                    const auto at = static_cast<std::size_t>(std::find(vars.begin(), vars.end(), edges[pin].var) - vars.begin());
-                    const bool positive = ((mask >> at) & 1u) != 0;
-                    values[pin] = edges[pin].negated ? !positive : positive;
-                }
-                if (before[pin] && *before[pin] != values[pin]) {
-                    consistent = false;
-                }
-            }
-            std::vector<bool> inputs(values.begin(), values.end() - 1);
-            if (values.back() != aig::evaluateGate(gate.kind, inputs)) {
-                consistent = false;
-            }
-            if (!consistent) {
-                continue;
-            }
-            if (!any) {
-                for (std::size_t pin = 0; pin < values.size(); ++pin) {
-                    forced[pin] = values[pin];
-                }
-                any = true;
-            } else {
-                for (std::size_t pin = 0; pin < values.size(); ++pin) {
-                    if (forced[pin] && *forced[pin] != values[pin]) {
-                        forced[pin].reset();
-                    }
-                }
-            }
-        }
-        conflict = !any;
-    }
     if (conflict) {
         return imply(aig::Literal(0), antecedents());
     }
-    for (std::size_t pin = 0; pin < forced.size(); ++pin) {
-        if (!forced[pin] || before[pin] || edges[pin].var == 0) {
+    for (std::size_t pin = 0; pin < pinCount; ++pin) {
+        if (!forced[pin] || before[pin] || edgeAt(pin).var == 0) {
             continue;
         }
         auto clause = antecedents();
@@ -575,7 +617,12 @@ bool SolverSession::addClause(std::vector<aig::Literal> clause) {
     }
     const auto id = static_cast<std::uint32_t>(clauses_.size());
     for (const auto lit : lits) {
-        clauseByVar_.at(denseOf(lit)).push_back(id);
+        const auto dense = denseOf(lit);
+        auto& list = clauseByVar_.at(dense);
+        if (list.empty()) {
+            touchedClauseVars_.push_back(dense);
+        }
+        list.push_back(id);
     }
     clauses_.push_back(std::move(lits));
     ++stats_.learnedClauses;
@@ -596,9 +643,9 @@ QueryState SolverSession::propagate(Budget* budget) {
             }
         }
         if (var < clauseByVar_.size()) {
-            const auto watchers = clauseByVar_[var];
-            for (const auto id : watchers) {
-                if (!enforceClause(id)) {
+            const auto& watchers = clauseByVar_[var];
+            for (std::size_t wi = 0; wi < watchers.size(); ++wi) {
+                if (!enforceClause(watchers[wi])) {
                     return QueryState::Conflict;
                 }
             }
@@ -607,16 +654,15 @@ QueryState SolverSession::propagate(Budget* budget) {
     return inconsistent_ ? QueryState::Conflict : QueryState::Open;
 }
 
-void SolverSession::walk(aig::Literal assignedTrue, std::vector<aig::Literal>& support,
-                         std::vector<char>& seen) const {
+void SolverSession::walk(aig::Literal assignedTrue, std::vector<aig::Literal>& support, std::uint32_t stamp) const {
     if (assignedTrue.isConstant()) {
         return;
     }
     const auto dense = denseOf(assignedTrue);
-    if (seen[dense]) {
+    if (walkStamp_[dense] == stamp) {
         return;
     }
-    seen[dense] = 1;
+    walkStamp_[dense] = stamp;
     const auto index = trailIndex_[dense];
     if (index == kNoTrail) {
         return;
@@ -630,16 +676,20 @@ void SolverSession::walk(aig::Literal assignedTrue, std::vector<aig::Literal>& s
         if (other == entry.lit) {
             continue;
         }
-        walk(~other, support, seen);
+        walk(~other, support, stamp);
     }
 }
 
 Support SolverSession::decisionSupport(std::optional<aig::Literal> implied) const {
     Support support;
-    std::vector<char> seen(net_.signalCount(), 0);
+    if (++walkGen_ == 0) {
+        std::fill(walkStamp_.begin(), walkStamp_.end(), 0u);
+        walkGen_ = 1;
+    }
+    const auto stamp = walkGen_;
     if (implied) {
         if (value(*implied) == true) {
-            walk(*implied, support.roots, seen);
+            walk(*implied, support.roots, stamp);
         }
         return support;
     }
@@ -649,12 +699,12 @@ Support SolverSession::decisionSupport(std::optional<aig::Literal> implied) cons
     if (conflict_.fromDecision) {
         if (!conflict_.decision.isConstant()) {
             support.roots.push_back(conflict_.decision);
-            walk(~conflict_.decision, support.roots, seen);
+            walk(~conflict_.decision, support.roots, stamp);
         }
         return support;
     }
     for (const auto lit : conflict_.clause) {
-        walk(~lit, support.roots, seen);
+        walk(~lit, support.roots, stamp);
     }
     return support;
 }

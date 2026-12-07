@@ -6,17 +6,18 @@ namespace satrar::solver {
 namespace {
 
 struct Pins {
-    std::vector<std::optional<bool>> values;
+    std::optional<bool>* values = nullptr;
+    std::size_t count = 0;
     bool changed = false;
 
-    explicit Pins(std::vector<std::optional<bool>> pins) : values(std::move(pins)) {}
+    Pins(std::optional<bool>* pins, std::size_t totalPins) noexcept : values(pins), count(totalPins) {}
 
-    [[nodiscard]] std::size_t inputs() const noexcept { return values.size() - 1; }
-    [[nodiscard]] std::optional<bool>& out() noexcept { return values.back(); }
+    [[nodiscard]] std::size_t inputs() const noexcept { return count - 1; }
+    [[nodiscard]] std::optional<bool>& out() noexcept { return values[count - 1]; }
 
     /// Returns false when the new value contradicts an existing one.
-    bool set(std::size_t index, bool value) {
-        auto& pin = values.at(index);
+    bool set(std::size_t index, bool value) noexcept {
+        auto& pin = values[index];
         if (pin && *pin != value) {
             return false;
         }
@@ -143,17 +144,13 @@ bool propagateBuffer(Pins& pins, bool inverted) {
 
 }  // namespace
 
-GatePropagation propagateGate(GateKind kind, const std::vector<std::optional<bool>>& inputs,
-                              std::optional<bool> output) {
+bool propagateGateInPlace(GateKind kind, std::optional<bool>* rawPins, std::size_t inputCount) {
     const bool unary = kind == GateKind::Not || kind == GateKind::Buf;
     const bool parity = kind == GateKind::Xor || kind == GateKind::Xnor;
-    if (inputs.empty() || (unary && inputs.size() != 1) || (parity && inputs.size() < 2)) {
+    if (rawPins == nullptr || inputCount == 0 || (unary && inputCount != 1) || (parity && inputCount < 2)) {
         throw std::invalid_argument("gate arity does not match its kind");
     }
-    std::vector<std::optional<bool>> initial = inputs;
-    initial.push_back(output);
-    Pins pins(std::move(initial));
-    GatePropagation result;
+    Pins pins(rawPins, inputCount + 1);
     for (;;) {
         pins.changed = false;
         bool ok = false;
@@ -168,14 +165,25 @@ GatePropagation propagateGate(GateKind kind, const std::vector<std::optional<boo
             case GateKind::Buf: ok = propagateBuffer(pins, false); break;
         }
         if (!ok) {
-            result.conflict = true;
-            return result;
+            return false;
         }
         if (!pins.changed) {
-            result.pins = std::move(pins.values);
-            return result;
+            return true;
         }
     }
+}
+
+GatePropagation propagateGate(GateKind kind, const std::vector<std::optional<bool>>& inputs,
+                              std::optional<bool> output) {
+    GatePropagation result;
+    std::vector<std::optional<bool>> initial = inputs;
+    initial.push_back(output);
+    if (!propagateGateInPlace(kind, initial.data(), inputs.size())) {
+        result.conflict = true;
+        return result;
+    }
+    result.pins = std::move(initial);
+    return result;
 }
 
 }  // namespace satrar::solver

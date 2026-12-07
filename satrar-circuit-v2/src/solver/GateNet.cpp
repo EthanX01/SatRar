@@ -1,26 +1,48 @@
 #include "satrar/solver/GateNet.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace satrar::solver {
 
 GateNet::GateNet(const aig::Circuit& circuit) {
+    const auto order = circuit.topologicalOrder();
+    aigOf_.reserve(order.size() + 1);
+    isPi_.reserve(order.size() + 1);
     aigOf_.push_back(0);
     isPi_.push_back(0);
-    for (const auto id : circuit.topologicalOrder()) {
+    std::uint32_t maxVar = 0;
+    for (const auto id : order) {
         const auto& node = circuit.nodes().at(id);
         if (!node.isPrimaryInput() && !node.isLogic()) {
             continue;
         }
-        denseOf_.emplace(node.aagVar, static_cast<std::uint32_t>(aigOf_.size()));
+        maxVar = std::max(maxVar, node.aagVar);
+    }
+    constexpr std::uint32_t kDenseTableLimit = 1u << 21;
+    if (maxVar <= kDenseTableLimit) {
+        denseByAig_.assign(static_cast<std::size_t>(maxVar) + 1, 0u);
+    }
+    for (const auto id : order) {
+        const auto& node = circuit.nodes().at(id);
+        if (!node.isPrimaryInput() && !node.isLogic()) {
+            continue;
+        }
+        const auto dense = static_cast<std::uint32_t>(aigOf_.size());
+        if (node.aagVar < denseByAig_.size()) {
+            denseByAig_[node.aagVar] = dense;
+        } else {
+            denseOf_.emplace(node.aagVar, dense);
+        }
         if (node.isPrimaryInput()) {
-            pis_.push_back(static_cast<std::uint32_t>(aigOf_.size()));
+            pis_.push_back(dense);
         }
         aigOf_.push_back(node.aagVar);
         isPi_.push_back(node.isPrimaryInput() ? 1 : 0);
     }
     incident_.assign(aigOf_.size(), {});
-    for (const auto id : circuit.topologicalOrder()) {
+    gates_.reserve(order.size());
+    for (const auto id : order) {
         const auto& node = circuit.nodes().at(id);
         if (!node.isLogic()) {
             continue;
@@ -30,7 +52,9 @@ GateNet::GateNet(const aig::Circuit& circuit) {
         gate.node = id;
         gate.aigVar = node.aagVar;
         gate.out = denseOfAig(node.aagVar);
-        for (const auto edge : node.inputLiterals()) {
+        const auto rawInputs = node.inputLiterals();
+        gate.inputs.reserve(rawInputs.size());
+        for (const auto edge : rawInputs) {
             gate.inputs.push_back(pack(edge));
         }
         if (!gate.inputs.empty()) {
@@ -38,6 +62,20 @@ GateNet::GateNet(const aig::Circuit& circuit) {
         }
         if (gate.inputs.size() > 1) {
             gate.right = gate.inputs[1];
+        }
+        for (std::size_t i = 0; i < gate.inputs.size() && !gate.aliased; ++i) {
+            const auto varI = gate.inputs[i].var;
+            if (varI == 0) continue;
+            if (varI == gate.out) {
+                gate.aliased = true;
+                break;
+            }
+            for (std::size_t j = i + 1; j < gate.inputs.size(); ++j) {
+                if (varI == gate.inputs[j].var) {
+                    gate.aliased = true;
+                    break;
+                }
+            }
         }
         const auto index = static_cast<std::uint32_t>(gates_.size());
         auto add = [&](std::uint32_t var) {
@@ -53,16 +91,23 @@ GateNet::GateNet(const aig::Circuit& circuit) {
                 add(edge.var);
             }
         }
-        gates_.push_back(gate);
+        gates_.push_back(std::move(gate));
     }
 }
 
 std::uint32_t GateNet::denseOfAig(std::uint32_t aigVar) const {
-    const auto it = denseOf_.find(aigVar);
-    if (it == denseOf_.end()) {
-        throw std::out_of_range("AIG variable is not a signal in this net");
+    if (aigVar < denseByAig_.size()) {
+        const auto dense = denseByAig_[aigVar];
+        if (dense != 0u) {
+            return dense;
+        }
+    } else {
+        const auto it = denseOf_.find(aigVar);
+        if (it != denseOf_.end()) {
+            return it->second;
+        }
     }
-    return it->second;
+    throw std::out_of_range("AIG variable is not a signal in this net");
 }
 
 aig::Literal GateNet::literalOf(std::uint32_t dense, bool negated) const {

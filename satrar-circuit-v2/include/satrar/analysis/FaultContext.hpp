@@ -66,6 +66,7 @@ private:
         aig::Circuit circuit;
         aig::Literal detect = aig::Literal(0);
         std::unordered_map<std::uint32_t, aig::Literal> goodOf;
+        std::vector<std::pair<std::uint32_t, aig::Literal>> goodPairs;
         bool observable = false;
     };
 
@@ -84,7 +85,12 @@ private:
     mutable std::vector<aig::NodeId> topo_;
     mutable std::vector<std::size_t> rank_;
     mutable std::uint32_t maxVar_ = 0;
+    mutable std::vector<std::uint32_t> affectedStamp_;
+    mutable std::uint32_t affectedGen_ = 0;
+    mutable std::vector<std::uint32_t> seenStamp_;
+    mutable std::uint32_t seenGen_ = 0;
 
+    [[nodiscard]] std::uint32_t markFanoutCone(aig::NodeId start) const;
     [[nodiscard]] std::optional<aig::Literal> excitation() const;
     [[nodiscard]] Miter buildMiter(bool projectionOnly = false) const;
     [[nodiscard]] Projection project(const Miter& miter) const;

@@ -276,6 +276,13 @@ def build_suite(suite: str, include_focused: bool) -> List[RunConfig]:
             RunConfig("w1_adaptive_zero", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True),
             RunConfig("w1_fixed_zero", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=True),
         ]
+    if suite == "stage4-speedup":
+        return [
+            RunConfig("standard_off", limit_seconds=60, policy="lookahead2", width=3, zero_lookahead=False),
+            RunConfig("w1_off_tiered", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=False),
+            RunConfig("w1_off_shallow", limit_seconds=60, policy="lookahead2", gate_search="shallow-only", width=1, zero_lookahead=False),
+            RunConfig("w1_adaptive_zero", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True),
+        ]
     if suite == "stage3-policy":
         return [
             RunConfig("baseline_off", limit_seconds=60, width=3, zero_lookahead=False),
@@ -515,7 +522,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run reproducible sequential satrar_v2 benchmarks.")
     parser.add_argument(
         "--suite",
-        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-w1-ablation", "stage3-policy", "stage3-focused"),
+        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-w1-ablation", "stage3-policy", "stage3-focused", "stage4-speedup"),
         default="full",
         help="Benchmark suite to run (default: full = 30s smoke + 60s standard).",
     )
@@ -850,6 +857,16 @@ def main() -> int:
             ],
             [],
         )
+
+    try:
+        import resource
+
+        raw_rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+        manifest["children_peak_rss_mb"] = round(
+            raw_rss / (1024 * 1024) if platform.system() == "Darwin" else raw_rss / 1024, 2
+        )
+    except Exception:
+        manifest["children_peak_rss_mb"] = None
 
     (outdir / "run_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     write_markdown_summary(outdir / "summary.md", manifest, summary_rows)

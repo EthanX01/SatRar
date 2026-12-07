@@ -43,7 +43,33 @@ aig::Literal makeGate(aig::Circuit& circuit, std::uint32_t& next, aig::GateKind 
 
 FaultContext::FaultContext(aig::Circuit circuit, bool cacheDominatorProjections)
     : circuit_(std::move(circuit)), graph_(circuit_), net_(circuit_), session_(net_),
-      cacheDominatorProjections_(cacheDominatorProjections) {}
+      cacheDominatorProjections_(cacheDominatorProjections),
+      affectedStamp_(circuit_.nodes().size(), 0u),
+      seenStamp_(circuit_.nodes().size(), 0u) {}
+
+std::uint32_t FaultContext::markFanoutCone(aig::NodeId start) const {
+    if (++affectedGen_ == 0u) {
+        std::fill(affectedStamp_.begin(), affectedStamp_.end(), 0u);
+        affectedGen_ = 1u;
+    }
+    const auto stamp = affectedGen_;
+    const auto nodeCount = circuit_.nodes().size();
+    std::vector<aig::NodeId> todo;
+    todo.reserve(64);
+    todo.push_back(start);
+    while (!todo.empty()) {
+        const auto id = todo.back();
+        todo.pop_back();
+        if (id >= nodeCount || affectedStamp_[id] == stamp) continue;
+        affectedStamp_[id] = stamp;
+        for (const auto wire : circuit_.fanoutWires(id)) {
+            if (wire.destination < nodeCount && affectedStamp_[wire.destination] != stamp) {
+                todo.push_back(wire.destination);
+            }
+        }
+    }
+    return stamp;
+}
 
 void FaultContext::resetSolver() {
     session_.forgetLearned();
@@ -79,16 +105,7 @@ FaultContext::Miter FaultContext::buildMiter(bool projectionOnly) const {
     const auto* pin = std::get_if<PinFault>(&fault_);
     const auto start = pin ? pin->wire.destination : std::get<DominatorOutputFault>(fault_).dominatorNode;
     const auto stuck = pin ? pin->stuckAt : std::get<DominatorOutputFault>(fault_).stuckAt;
-    const auto affected = graph_.fanoutCone(start);
-
-    miter.circuit.addConstantNode(false);
-    miter.circuit.addConstantNode(true);
-    for (const auto id : circuit_.primaryInputIds()) {
-        const auto& node = circuit_.nodes()[id];
-        miter.circuit.addPrimaryInput(node.aagVar, node.symbol);
-        const auto lit = aig::Literal::fromVariable(node.aagVar);
-        miter.goodOf.emplace(node.aagVar, lit);
-    }
+    const auto affectedMark = markFanoutCone(start);
 
     std::vector<aig::Literal> outputs;
     for (const auto output : circuit_.primaryOutputs()) {
@@ -96,7 +113,7 @@ FaultContext::Miter FaultContext::buildMiter(bool projectionOnly) const {
             continue;
         }
         const auto id = circuit_.findNodeByAigVar(output.variable());
-        if (affected.count(id) != 0) {
+        if (affectedStamp_[id] == affectedMark) {
             outputs.push_back(output);
         }
     }
@@ -111,55 +128,100 @@ FaultContext::Miter FaultContext::buildMiter(bool projectionOnly) const {
             maxVar_ = std::max(maxVar_, circuit_.nodes()[topo_[i]].aagVar);
         }
     }
+
+    miter.circuit.addConstantNode(false);
+    miter.circuit.addConstantNode(true);
+
+    const auto nodeCount = circuit_.nodes().size();
     std::vector<aig::NodeId> relevant;
+    std::vector<aig::NodeId> relevantPis;
     if (projectionOnly) {
+        if (++seenGen_ == 0u) {
+            std::fill(seenStamp_.begin(), seenStamp_.end(), 0u);
+            seenGen_ = 1u;
+        }
+        const auto seenMark = seenGen_;
         std::vector<aig::NodeId> pending;
-        for (const auto edge : outputs) pending.push_back(circuit_.findNodeByAigVar(edge.variable()));
-        std::unordered_set<aig::NodeId> seen;
+        pending.reserve(64);
+        for (const auto edge : outputs) {
+            pending.push_back(circuit_.findNodeByAigVar(edge.variable()));
+        }
         while (!pending.empty()) {
             const auto id = pending.back();
             pending.pop_back();
-            if (!circuit_.nodes()[id].isLogic() || !seen.insert(id).second) continue;
+            if (id >= nodeCount || seenStamp_[id] == seenMark) continue;
+            seenStamp_[id] = seenMark;
+            const auto& node = circuit_.nodes()[id];
+            if (node.isPrimaryInput()) {
+                relevantPis.push_back(id);
+                continue;
+            }
+            if (!node.isLogic()) continue;
             relevant.push_back(id);
-            for (const auto wire : circuit_.faninWires(id)) {
-                const auto edge = circuit_.driverLiteral(wire);
-                if (!edge.isConstant()) pending.push_back(circuit_.findNodeByAigVar(edge.variable()));
+            for (const auto edge : node.inputLiterals()) {
+                if (!edge.isConstant()) {
+                    const auto driver = circuit_.findNodeByAigVar(edge.variable());
+                    if (seenStamp_[driver] != seenMark) pending.push_back(driver);
+                }
             }
         }
         std::sort(relevant.begin(), relevant.end(), [&](auto a, auto b) { return rank_[a] < rank_[b]; });
+        std::sort(relevantPis.begin(), relevantPis.end(), [&](auto a, auto b) { return rank_[a] < rank_[b]; });
     }
 
-    std::unordered_map<std::uint32_t, aig::Literal> badOf = miter.goodOf;
+    std::vector<aig::Literal> goodByNode(nodeCount, aig::Literal(0));
+    std::vector<aig::Literal> badByNode(nodeCount, aig::Literal(0));
+    const auto& piList = projectionOnly ? relevantPis : circuit_.primaryInputIds();
+    miter.goodPairs.reserve(piList.size() + (projectionOnly ? relevant.size() : topo_.size()));
+    for (const auto id : piList) {
+        const auto& node = circuit_.nodes()[id];
+        miter.circuit.addPrimaryInput(node.aagVar, node.symbol);
+        const auto lit = aig::Literal::fromVariable(node.aagVar);
+        goodByNode[id] = lit;
+        badByNode[id] = lit;
+        miter.goodPairs.emplace_back(node.aagVar, lit);
+        if (!projectionOnly) {
+            miter.goodOf.emplace(node.aagVar, lit);
+        }
+    }
+
     auto edgeLit = [&](aig::Literal edge, bool faulty) {
         if (edge.isConstant()) {
             return edge;
         }
-        const auto base = (faulty ? badOf : miter.goodOf).at(edge.variable());
+        const auto id = circuit_.findNodeByAigVar(edge.variable());
+        const auto base = faulty ? badByNode[id] : goodByNode[id];
         return edge.inverted() ? ~base : base;
     };
     auto next = maxVar_;
+    std::vector<aig::Literal> goodInputs;
+    std::vector<aig::Literal> badInputs;
     for (const auto id : projectionOnly ? relevant : topo_) {
         if (!circuit_.nodes()[id].isLogic()) {
             continue;
         }
         const auto& node = circuit_.nodes()[id];
         const auto inputs = node.inputLiterals();
-        std::vector<aig::Literal> goodInputs;
+        goodInputs.clear();
         goodInputs.reserve(inputs.size());
         for (const auto edge : inputs) {
             goodInputs.push_back(edgeLit(edge, false));
         }
         const auto good = makeGate(miter.circuit, next, node.gateKind(), goodInputs);
-        miter.goodOf[node.aagVar] = good;
-        if (affected.count(id) == 0) {
-            badOf[node.aagVar] = good;
+        goodByNode[id] = good;
+        miter.goodPairs.emplace_back(node.aagVar, good);
+        if (!projectionOnly) {
+            miter.goodOf[node.aagVar] = good;
+        }
+        if (affectedStamp_[id] != affectedMark) {
+            badByNode[id] = good;
             continue;
         }
         if (!pin && id == start) {
-            badOf[node.aagVar] = aig::Literal(static_cast<std::uint32_t>(stuck));
+            badByNode[id] = aig::Literal(static_cast<std::uint32_t>(stuck));
             continue;
         }
-        std::vector<aig::Literal> badInputs;
+        badInputs.clear();
         badInputs.reserve(inputs.size());
         for (std::size_t input = 0; input < inputs.size(); ++input) {
             if (pin && id == start && input == pin->wire.inputPin) {
@@ -168,10 +230,11 @@ FaultContext::Miter FaultContext::buildMiter(bool projectionOnly) const {
                 badInputs.push_back(edgeLit(inputs[input], true));
             }
         }
-        badOf[node.aagVar] = makeGate(miter.circuit, next, node.gateKind(), badInputs);
+        badByNode[id] = makeGate(miter.circuit, next, node.gateKind(), badInputs);
     }
 
     std::vector<aig::Literal> diffs;
+    diffs.reserve(outputs.size());
     for (const auto output : outputs) {
         const auto a = edgeLit(output, false);
         const auto b = edgeLit(output, true);
@@ -186,7 +249,9 @@ FaultContext::Miter FaultContext::buildMiter(bool projectionOnly) const {
     miter.detect = any;
     miter.observable = true;
     miter.circuit.addPrimaryOutput(any);
-    miter.circuit.validate();
+    if (!projectionOnly) {
+        miter.circuit.validate();
+    }
     return miter;
 }
 
@@ -200,7 +265,7 @@ FaultContext::Projection FaultContext::project(const Miter& miter) const {
         return std::nullopt;
     }
     std::vector<aig::Literal> projected;
-    for (const auto& [var, good] : miter.goodOf) {
+    for (const auto& [var, good] : miter.goodPairs) {
         const auto value = exact.value(good);
         if (!value) {
             continue;
@@ -255,20 +320,21 @@ MandatoryAssignments FaultContext::computeMandatoryAssignments(const std::vector
         status_ = FaultStatus::Conflict;
         return {};
     }
-    const auto affected = graph_.fanoutCone(start);
+    const auto affectedMark = markFanoutCone(start);
     bool reconvergent = false;
+    std::vector<aig::Literal> unaffected;
     for (auto it = dominators.rbegin(); it != dominators.rend(); ++it) {
         const auto gate = *it;
         if (!pin && gate == start) {
             continue;
         }
-        std::vector<aig::Literal> unaffected;
+        unaffected.clear();
         for (const auto wire : circuit_.faninWires(gate)) {
             const auto edge = circuit_.driverLiteral(wire);
             const bool changed = pin && gate == start
                                      ? wire == pin->wire
                                      : !edge.isConstant() &&
-                                           affected.count(circuit_.findNodeByAigVar(edge.variable())) != 0;
+                                           affectedStamp_[circuit_.findNodeByAigVar(edge.variable())] == affectedMark;
             if (!changed) {
                 unaffected.push_back(edge);
             }

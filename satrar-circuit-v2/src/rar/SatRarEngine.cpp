@@ -174,13 +174,6 @@ std::vector<Alternative> SatRarEngine::run() {
             options_.trace(line);
         }
     };
-    const auto rawList = [](const std::vector<Literal>& lits) {
-        std::ostringstream text;
-        for (std::size_t i = 0; i < lits.size(); ++i) {
-            text << (i ? "," : "") << lits[i].raw();
-        }
-        return text.str();
-    };
     const unsigned depth = options_.mode == SatRarMode::TwoWayRarL2 ? 2
                            : options_.mode == SatRarMode::TwoWayRarL1 ? 1
                                                                       : 0;
