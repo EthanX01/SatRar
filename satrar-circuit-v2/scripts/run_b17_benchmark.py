@@ -44,6 +44,8 @@ class RunConfig:
     adaptive_zero_lookahead: bool = False
     equal_lookahead_share: bool = False
     round_budget_seconds: float = 4.0
+    checkpoint_every: int = 1
+    checkpoint_interval_seconds: float = 0.0
 
 
 def repo_root() -> Path:
@@ -308,6 +310,13 @@ def build_suite(suite: str, include_focused: bool) -> List[RunConfig]:
             RunConfig("w1_adaptive_zero", limit_seconds=300, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True),
             RunConfig("w1_off_shallow", limit_seconds=300, policy="lookahead2", gate_search="shallow-only", width=1, zero_lookahead=False),
         ]
+    if suite == "stage5-checkpoint":
+        return [
+            RunConfig("ckpt_1", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True, checkpoint_every=1),
+            RunConfig("ckpt_20", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True, checkpoint_every=20),
+            RunConfig("ckpt_50", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True, checkpoint_every=50),
+            RunConfig("ckpt_100", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True, checkpoint_every=100),
+        ]
     if suite == "stage3-policy":
         return [
             RunConfig("baseline_off", limit_seconds=60, width=3, zero_lookahead=False),
@@ -418,6 +427,10 @@ def build_command(binary: Path, input_path: Path, output_path: Path, cfg: RunCon
         cmd.append("--equal-lookahead-share")
     if cfg.round_budget_seconds != 4.0:
         cmd.extend(["--round-budget-seconds", f"{cfg.round_budget_seconds:g}"])
+    if cfg.checkpoint_every != 1:
+        cmd.extend(["--checkpoint-every", str(cfg.checkpoint_every)])
+    if cfg.checkpoint_interval_seconds > 0.0:
+        cmd.extend(["--checkpoint-interval-seconds", f"{cfg.checkpoint_interval_seconds:g}"])
     return cmd
 
 
@@ -547,7 +560,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run reproducible sequential satrar_v2 benchmarks.")
     parser.add_argument(
         "--suite",
-        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-w1-ablation", "stage3-policy", "stage3-focused", "stage4-speedup", "stage5-best"),
+        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-w1-ablation", "stage3-policy", "stage3-focused", "stage4-speedup", "stage5-best", "stage5-checkpoint"),
         default="full",
         help="Benchmark suite to run (default: full = 30s smoke + 60s standard).",
     )
@@ -561,6 +574,18 @@ def main() -> int:
         type=float,
         default=None,
         help="Optional override for every config's --limit-seconds budget.",
+    )
+    parser.add_argument(
+        "--checkpoint-every",
+        type=int,
+        default=None,
+        help="Optional override for every config's --checkpoint-every commit count.",
+    )
+    parser.add_argument(
+        "--checkpoint-interval-seconds",
+        type=float,
+        default=None,
+        help="Optional override for every config's --checkpoint-interval-seconds.",
     )
     parser.add_argument(
         "--include-focused",
@@ -638,6 +663,17 @@ def main() -> int:
         if args.limit_seconds <= 0:
             raise ValueError("--limit-seconds must be positive.")
         configs = [dataclasses.replace(cfg, limit_seconds=args.limit_seconds) for cfg in configs]
+    if args.checkpoint_every is not None:
+        if args.checkpoint_every <= 0:
+            raise ValueError("--checkpoint-every must be positive.")
+        configs = [dataclasses.replace(cfg, checkpoint_every=args.checkpoint_every) for cfg in configs]
+    if args.checkpoint_interval_seconds is not None:
+        if args.checkpoint_interval_seconds < 0:
+            raise ValueError("--checkpoint-interval-seconds must be non-negative.")
+        configs = [
+            dataclasses.replace(cfg, checkpoint_interval_seconds=args.checkpoint_interval_seconds)
+            for cfg in configs
+        ]
 
     manifest: Dict[str, object] = {
         "created_at": dt.datetime.now().astimezone().isoformat(),
@@ -814,6 +850,8 @@ def main() -> int:
                 "adaptive_zero": cfg.adaptive_zero_lookahead,
                 "equal_share": cfg.equal_lookahead_share,
                 "round_budget_s": f"{cfg.round_budget_seconds:g}",
+                "checkpoint_every": cfg.checkpoint_every,
+                "checkpoint_interval_s": f"{cfg.checkpoint_interval_seconds:g}",
                 "gates_before": gates_before,
                 "gates_after": gates_after,
                 "saved": saved,

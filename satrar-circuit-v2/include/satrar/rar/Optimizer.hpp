@@ -36,6 +36,10 @@ struct OptimizeOptions {
     std::size_t cecShortlist = 4;
     /// Optional total limit for individually verified RAR moves. Zero uses the time budget alone.
     std::size_t maxCommits = 0;
+    /// Publish a full disk round-trip + original-vs-reloaded ABC checkpoint every N verified moves (always also at baseline and end).
+    std::size_t checkpointEveryCommits = 1;
+    /// Optional time interval (seconds) forcing a certified checkpoint if uncheckpointed moves exist. Zero disables time trigger.
+    double checkpointIntervalSeconds = 0.0;
     std::uint32_t seed = 1;
     std::size_t maxAlternatives = 4;
     std::size_t maxTrials = 2000;

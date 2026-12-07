@@ -127,9 +127,55 @@ int main() {
     const auto afterZeroGain = satrar::aig::BenchParser::parseFile(destination.string());
     CHECK(checker.check(b01, afterZeroGain, 30).verdict == satrar::rar::EquivalenceVerdict::Equivalent);
 
+    satrar::rar::OptimizeOptions periodicOpts;
+    periodicOpts.limitSeconds = 60;
+    periodicOpts.alternatives = satrar::rar::OptimizeOptions::Alternatives::Both;
+    periodicOpts.policy = satrar::rar::OptimizeOptions::Policy::Lookahead2;
+    periodicOpts.gateSearch = satrar::rar::OptimizeOptions::GateSearch::Tiered;
+    periodicOpts.rankAlternatives = true;
+    periodicOpts.batch1 = 30;
+    periodicOpts.batch2 = 16;
+    periodicOpts.width = 3;
+    periodicOpts.cecShortlist = 4;
+    periodicOpts.maxCommits = 6;
+    periodicOpts.checkpointEveryCommits = 3;
+    std::ostringstream periodicLog;
+    const auto periodic = satrar::rar::optimizeCircuit(b01.clone(), periodicOpts, periodicLog, destination.string());
+    const auto periodicText = periodicLog.str();
+    CHECK(periodic.status == "CertifiedImprovement");
+    CHECK(periodic.commits >= 4);
+    CHECK(periodic.gatesAfter < periodic.gatesBefore);
+    std::size_t checkpointLines = 0;
+    for (std::size_t pos = 0; (pos = periodicText.find("checkpoint gate_count=", pos)) != std::string::npos; pos += 22) {
+        ++checkpointLines;
+    }
+    CHECK(checkpointLines == 2);
+    CHECK(periodicText.find("uncheckpointed_commits=0") != std::string::npos);
+    const auto afterPeriodic = satrar::aig::BenchParser::parseFile(destination.string());
+    CHECK(satrar::aig::BenchWriter::gateCount(afterPeriodic) == periodic.gatesAfter);
+    CHECK(checker.check(b01, afterPeriodic, 30).verdict == satrar::rar::EquivalenceVerdict::Equivalent);
+
+    periodicOpts.checkpointEveryCommits = 10;
+    std::ostringstream finalOnlyLog;
+    const auto finalOnly = satrar::rar::optimizeCircuit(b01.clone(), periodicOpts, finalOnlyLog, destination.string());
+    const auto finalOnlyText = finalOnlyLog.str();
+    CHECK(finalOnly.status == "CertifiedImprovement");
+    CHECK(finalOnly.commits == periodic.commits);
+    CHECK(finalOnly.gatesAfter == periodic.gatesAfter);
+    std::size_t finalOnlyCheckpoints = 0;
+    for (std::size_t pos = 0; (pos = finalOnlyText.find("checkpoint gate_count=", pos)) != std::string::npos; pos += 22) {
+        ++finalOnlyCheckpoints;
+    }
+    CHECK(finalOnlyCheckpoints == 2);
+    CHECK(finalOnlyText.find("uncheckpointed_commits=0") != std::string::npos);
+    const auto afterFinalOnly = satrar::aig::BenchParser::parseFile(destination.string());
+    CHECK(satrar::aig::BenchWriter::gateCount(afterFinalOnly) == finalOnly.gatesAfter);
+    CHECK(checker.check(b01, afterFinalOnly, 30).verdict == satrar::rar::EquivalenceVerdict::Equivalent);
+
     std::filesystem::remove(destination);
     std::filesystem::remove(destination.string() + ".rounds.tsv");
     std::filesystem::remove(destination.string() + ".candidates.tsv");
+    std::filesystem::remove(destination.string() + ".tiers.tsv");
     std::filesystem::remove(destination.string() + ".lookahead.tsv");
     std::fprintf(stderr, "test_bench_optimize: ok gates=%zu -> %zu commits=%zu rounds=%zu cec_pairs=%zu\n",
                  summary.gatesBefore, summary.gatesAfter, summary.commits, summary.rounds, summary.cecCalls);
