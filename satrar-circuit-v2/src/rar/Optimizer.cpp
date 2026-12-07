@@ -198,6 +198,8 @@ struct Move {
     std::string key;
     std::size_t newlySingleUse;
     int unlockedMffc;
+    std::size_t addedGates;
+    bool directRemoval;
     const char* stage;
 };
 
@@ -218,6 +220,7 @@ SatRarOptions searchOptions(const OptimizeOptions& options, Clock::time_point de
     SatRarOptions search;
     search.mode = options.alternatives == OptimizeOptions::Alternatives::Wire ? SatRarMode::SrarWire
                                                                               : SatRarMode::SrarGate;
+    search.includeDominatorSa1 = options.dualDominatorPolarity;
     search.maxTrials = options.maxTrials;
     search.cancelled = [deadline] { return Clock::now() >= deadline; };
     return search;
@@ -303,6 +306,12 @@ struct Metrics {
     std::size_t negGainExplored = 0;
     std::size_t negGainCommitted = 0;
     std::size_t negGainPositivePaths = 0;
+    std::size_t directRedundancyFound = 0;
+    std::size_t directRedundancyCommitted = 0;
+    std::size_t zeroWrapperCommitted = 0;
+    std::size_t sa1Committed = 0;
+    std::size_t backtracks = 0;
+    std::size_t backtrackWins = 0;
     struct NegBucket {
         std::size_t attempts = 0;
         std::size_t wins = 0;
@@ -336,7 +345,8 @@ int releaseHint(const Revision& revision, aig::Literal driver) {
 
 SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, const OptimizeOptions& options,
                         Clock::time_point deadline, std::size_t round, int hop,
-                        const std::string& parentKey, Metrics& metrics, std::ostream* candidates) {
+                        const std::string& parentKey, Metrics& metrics, std::ostream* candidates,
+                        bool allowLateDeep = false, bool fullDualPolarity = false) {
     SearchResult result;
     const bool tiered = options.gateSearch != OptimizeOptions::GateSearch::Full &&
                         options.alternatives != OptimizeOptions::Alternatives::Wire;
@@ -356,7 +366,7 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
         if (id == aig::kInvalidNodeId || !revision.circuit().nodes()[id].isLogic() || !revision.index.live(id)) continue;
         const auto inputs = revision.circuit().nodes()[id].inputLiterals();
         if (pin >= inputs.size() || inputs[pin].isConstant()) continue;
-        const auto hint = tiered ? releaseHint(revision, inputs[pin]) : 0;
+        const auto hint = (tiered || allowLateDeep) ? releaseHint(revision, inputs[pin]) : 0;
         for (const auto stuck : {analysis::StuckAt::Zero, analysis::StuckAt::One}) {
             if (Clock::now() >= deadline) break;
             const auto queryDeadline = std::min(deadline, Clock::now() + seconds(0.35));
@@ -366,6 +376,7 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                 std::string removed;
                 std::size_t newlySingleUse;
                 int unlockedMffc;
+                std::size_t addedGates;
             };
             std::unordered_map<std::string, Preview> cachedPreviews;
             const auto preview = [&](const Alternative& alternative, const std::string& keyText) -> const Preview& {
@@ -373,25 +384,40 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                 if (cached != cachedPreviews.end()) return cached->second;
                 const auto began = Clock::now();
                 NativeRewrite patch(revision.index);
-                patch.add(alternative);
+                patch.add(alternative, options.absorbDominator);
                 patch.remove(fault);
                 const auto gain = revision.index.gateCount() - patch.gateCount();
+                const auto addedGates = patch.addedGateCount();
                 const bool wantSingleUse =
-                    (scoreZeroGain && gain == 0) || (scoreNegative && gain < 0 && gain >= options.negativeLookaheadFloor);
+                    (scoreZeroGain && gain == 0) ||
+                    (scoreNegative && gain < 0 && gain >= options.negativeLookaheadFloor) ||
+                    (options.structuralTieBreak && gain > 0);
                 const auto newlySingleUse = wantSingleUse ? patch.newlySingleUseGates() : 0;
                 const auto unlockedMffc =
-                    (scoreNegative && gain < 0 && gain >= options.negativeLookaheadFloor) ? patch.maxUnlockedMffc() : 0;
-                auto inserted =
-                    cachedPreviews.emplace(keyText, Preview{gain, join(patch.removedGates()), newlySingleUse, unlockedMffc});
+                    ((scoreNegative && gain < 0 && gain >= options.negativeLookaheadFloor) ||
+                     (options.structuralTieBreak && gain >= 0))
+                        ? patch.maxUnlockedMffc()
+                        : 0;
+                auto inserted = cachedPreviews.emplace(
+                    keyText, Preview{gain, join(patch.removedGates()), newlySingleUse, unlockedMffc, addedGates});
                 metrics.preview += elapsed(began);
                 return inserted.first->second;
             };
             auto search = searchOptions(options, queryDeadline);
+            if (options.dualDominatorPolarity && !fullDualPolarity) {
+                search.preferNativeDominatorPolarity = true;
+            }
             const auto start = Clock::now();
             const auto priorPreview = metrics.preview;
             const auto opportunitiesBefore = tier.opportunities;
             revision.engine.setPinTarget(fault);
-            const auto found = [&]() -> std::vector<Alternative> {
+            auto found = [&]() -> std::vector<Alternative> {
+                if (allowLateDeep && hint >= 2 && options.alternatives != OptimizeOptions::Alternatives::Wire) {
+                    search.mode = SatRarMode::SrarSubCircuit;
+                    search.maxTrials = std::min<std::size_t>(options.maxTrials, 400);
+                    revision.engine.setOptions(std::move(search));
+                    return revision.engine.run();
+                }
                 if (tiered) search.tieredGateSearch.emplace();
                 if (!tiered || shallowOnly) {
                     revision.engine.setOptions(std::move(search));
@@ -461,10 +487,25 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                 revision.engine.setOptions({});
                 return alternatives;
             }();
+            const auto stats = revision.engine.statistics();
+            bool lateL1Used = false;
+            if (allowLateDeep && found.empty() && !stats.targetConflict && hint >= 3 && Clock::now() < queryDeadline) {
+                auto l1 = searchOptions(options, queryDeadline);
+                l1.preferNativeDominatorPolarity = options.dualDominatorPolarity && !fullDualPolarity;
+                l1.mode = SatRarMode::TwoWayRarL1;
+                l1.maxTrials = 200;
+                revision.engine.setOptions(std::move(l1));
+                found = revision.engine.run();
+                lateL1Used = !found.empty();
+            }
+            if (options.directRedundancy && stats.targetConflict) {
+                ++metrics.directRedundancyFound;
+                found.push_back(
+                    WireAlternative{Attachment{fault, id, "RedundantTarget", analysis::StuckAt::Zero}, aig::Literal(1)});
+            }
             const auto duration = elapsed(start);
             metrics.search += std::max(0.0, duration - (metrics.preview - priorPreview));
             if (tiered) tier.querySeconds += duration;
-            const auto& stats = revision.engine.statistics();
             metrics.projection += stats.profileProjection;
             metrics.projectionBuilds += revision.context.profile().projections;
             metrics.projectionCacheHits += revision.context.profile().projectionCacheHits;
@@ -485,26 +526,43 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                 const Alternative* move;
                 std::string key;
                 const Preview* estimate;
+                bool directRemoval;
                 const char* stage;
             };
             std::vector<Scored> scored;
             for (std::size_t i = 0; i < found.size(); ++i) {
                 const auto& alternative = found[i];
-                if (!keepAlternative(alternative, options.alternatives)) continue;
+                const bool directRemoval =
+                    std::holds_alternative<WireAlternative>(alternative) &&
+                    attachment(alternative).evidence == "RedundantTarget";
+                if (!directRemoval && !keepAlternative(alternative, options.alternatives)) continue;
                 const bool wire = std::holds_alternative<WireAlternative>(alternative);
                 auto& kept = wire ? wireKept : gateKept;
                 if (!rankAlternatives && kept >= options.maxAlternatives) continue;
                 if (Clock::now() >= deadline) break;
                 auto keyText = canonicalKey(revision.circuit(), alternative);
                 const auto& estimate = preview(alternative, keyText);
-                const bool deep = std::binary_search(stats.deepAlternativeIndices.begin(), stats.deepAlternativeIndices.end(), i);
-                const auto* stage = deep ? "deep" : tiered ? "shallow" : "full";
-                scored.push_back({&alternative, std::move(keyText), &estimate, stage});
+                const bool deep = !lateL1Used &&
+                                  std::binary_search(stats.deepAlternativeIndices.begin(), stats.deepAlternativeIndices.end(), i);
+                const auto* stage = directRemoval ? "direct" : lateL1Used ? "l1" : deep ? "deep" : tiered ? "shallow" : "full";
+                scored.push_back({&alternative, std::move(keyText), &estimate, directRemoval, stage});
                 ++kept;
             }
             if (rankAlternatives) {
-                std::sort(scored.begin(), scored.end(), [](const Scored& a, const Scored& b) {
+                std::sort(scored.begin(), scored.end(), [&](const Scored& a, const Scored& b) {
                     if (a.estimate->gain != b.estimate->gain) return a.estimate->gain > b.estimate->gain;
+                    if (options.structuralTieBreak) {
+                        if (a.directRemoval != b.directRemoval) return a.directRemoval;
+                        if (a.estimate->addedGates != b.estimate->addedGates) {
+                            return a.estimate->addedGates < b.estimate->addedGates;
+                        }
+                        if (a.estimate->unlockedMffc != b.estimate->unlockedMffc) {
+                            return a.estimate->unlockedMffc > b.estimate->unlockedMffc;
+                        }
+                        if (a.estimate->newlySingleUse != b.estimate->newlySingleUse) {
+                            return a.estimate->newlySingleUse > b.estimate->newlySingleUse;
+                        }
+                    }
                     return a.key < b.key;
                 });
             }
@@ -523,8 +581,9 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                                 << sources(revision, alternative) << '\t' << gain << '\t'
                                 << score.estimate->removed << "\tPreviewed\t" << score.key << '\t' << score.stage << '\n';
                 }
-                result.moves.push_back(
-                    {alternative, gain, score.key, score.estimate->newlySingleUse, score.estimate->unlockedMffc, score.stage});
+                result.moves.push_back({alternative, gain, score.key, score.estimate->newlySingleUse,
+                                        score.estimate->unlockedMffc, score.estimate->addedGates, score.directRemoval,
+                                        score.stage});
                 bestInBatch = std::max(bestInBatch, gain);
                 ++kept;
                 ++(wire ? metrics.wire : metrics.gate);
@@ -540,8 +599,14 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
             }
         }
     }
-    std::sort(result.moves.begin(), result.moves.end(), [](const Move& first, const Move& second) {
+    std::sort(result.moves.begin(), result.moves.end(), [&](const Move& first, const Move& second) {
         if (first.gain != second.gain) return first.gain > second.gain;
+        if (options.structuralTieBreak) {
+            if (first.directRemoval != second.directRemoval) return first.directRemoval;
+            if (first.addedGates != second.addedGates) return first.addedGates < second.addedGates;
+            if (first.unlockedMffc != second.unlockedMffc) return first.unlockedMffc > second.unlockedMffc;
+            if (first.newlySingleUse != second.newlySingleUse) return first.newlySingleUse > second.newlySingleUse;
+        }
         return first.key < second.key;
     });
     return result;
@@ -589,9 +654,9 @@ std::vector<PinKey> childPins(const Revision& child, const std::vector<std::uint
     return pins;
 }
 
-NativeRewrite rewrite(const Revision& parent, const Move& move) {
+NativeRewrite rewrite(const Revision& parent, const Move& move, bool absorbIntoDominator) {
     NativeRewrite patch(parent.index);
-    patch.add(move.alternative);
+    patch.add(move.alternative, absorbIntoDominator);
     patch.remove(attachment(move.alternative).target);
     return patch;
 }
@@ -605,7 +670,7 @@ struct ChosenPaths {
 ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey>& firstPins,
                         const Revision& parent, const PinQueue& queue, const OptimizeOptions& options,
                         Clock::time_point deadline, std::size_t round, Metrics& metrics,
-                        std::ostream* candidates) {
+                        std::ostream* candidates, bool fullDualPolarity = false) {
     ChosenPaths chosen;
     auto& paths = chosen.paths;
     for (const auto& move : moves) {
@@ -631,7 +696,7 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
                                 std::size_t slotIndex, bool causalOnly) -> int {
             const auto childStart = Clock::now();
             const double budgetS = std::max(0.0, std::chrono::duration<double>(childDeadline - childStart).count());
-            auto patch = rewrite(parent, move);
+            auto patch = rewrite(parent, move, options.absorbDominator);
             const auto rebuildStart = Clock::now();
             auto child = std::make_unique<Revision>(patch.materialize(), options.cacheDominatorProjections);
             const double rebuildS = elapsed(rebuildStart);
@@ -640,7 +705,8 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
             const auto triggers = causalOnly ? patch.triggerVariables() : std::vector<std::uint32_t>{};
             const auto pins =
                 childPins(*child, triggers, patch.affectedVariables(), firstPins, queue, options.batch2, causalOnly);
-            auto result = searchPins(*child, pins, options, childDeadline, round, 2, move.key, metrics, candidates);
+            auto result = searchPins(*child, pins, options, childDeadline, round, 2, move.key, metrics, candidates,
+                                     false, fullDualPolarity);
             std::size_t kept = 0;
             int bestSecondGain = 0;
             int bestPathGain = 0;
@@ -743,9 +809,15 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
         }
         metrics.lookahead += elapsed(lookaheadStart);
     }
-    std::sort(paths.begin(), paths.end(), [](const Path& first, const Path& second) {
+    std::sort(paths.begin(), paths.end(), [&](const Path& first, const Path& second) {
         if (first.gain != second.gain) return first.gain > second.gain;
         if (first.second.has_value() != second.second.has_value()) return !first.second;
+        if (options.structuralTieBreak) {
+            const auto firstAdded = first.first->addedGates + (first.second ? first.second->addedGates : 0u);
+            const auto secondAdded = second.first->addedGates + (second.second ? second.second->addedGates : 0u);
+            if (firstAdded != secondAdded) return firstAdded < secondAdded;
+            if (first.first->directRemoval != second.first->directRemoval) return first.first->directRemoval;
+        }
         if (first.first->key != second.first->key) return first.first->key < second.first->key;
         return first.second && first.second->key < second.second->key;
     });
@@ -762,13 +834,18 @@ struct VerifiedMove {
     std::string source;
 };
 
-std::optional<VerifiedMove> verifyMove(const Revision& parent, const Move& move, const EquivalenceChecker& checker,
-                                       Clock::time_point deadline, OptimizeSummary& summary, Metrics& metrics,
-                                       std::ostream& log) {
+std::optional<VerifiedMove> verifyMove(const Revision& parent, const Move& move, const OptimizeOptions& options,
+                                       const EquivalenceChecker& checker, Clock::time_point deadline,
+                                       OptimizeSummary& summary, Metrics& metrics, std::ostream& log) {
     if (Clock::now() >= deadline) return std::nullopt;
     NativeRewrite patch(parent.index);
-    patch.add(move.alternative);
-    const auto added = patch.materialize();
+    patch.add(move.alternative, options.absorbDominator);
+    std::optional<aig::Circuit> addedStorage;
+    const aig::Circuit* addedPtr = &parent.circuit();
+    if (!move.directRemoval) {
+        addedStorage = patch.materialize();
+        addedPtr = &*addedStorage;
+    }
     const auto& where = attachment(move.alternative);
     patch.remove(where.target);
     auto child = patch.materialize();
@@ -782,8 +859,10 @@ std::optional<VerifiedMove> verifyMove(const Revision& parent, const Move& move,
     const auto childSerStart = Clock::now();
     auto childAiger = EquivalenceChecker::serializeBinaryAiger(child);
     metrics.aigerWrite += elapsed(childSerStart);
+    const std::string* addedAiger = move.directRemoval ? &parentAiger : nullptr;
     const auto proof = checker.checkAll(
-        {{&parent.circuit(), &added, &parentAiger, nullptr}, {&added, &child, nullptr, &childAiger}}, 10, deadline);
+        {{&parent.circuit(), addedPtr, &parentAiger, addedAiger}, {addedPtr, &child, addedAiger, &childAiger}}, 10,
+        deadline);
     const auto cecElapsed = elapsed(start);
     metrics.cec += cecElapsed;
     metrics.moveCec += cecElapsed;
@@ -951,6 +1030,7 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
     if (!std::isfinite(options.limitSeconds) || options.limitSeconds <= 0 ||
         !std::isfinite(options.roundBudgetSeconds) || options.roundBudgetSeconds <= 0 ||
         !std::isfinite(options.checkpointIntervalSeconds) || options.checkpointIntervalSeconds < 0 ||
+        !std::isfinite(options.stallSeconds) || options.stallSeconds < 0 ||
         options.negativeLookaheadFloor > 0 || options.negativeLookaheadFloor < -4 ||
         options.checkpointEveryCommits == 0 || options.batch1 == 0 || options.batch2 == 0 || options.width == 0 ||
         options.cecShortlist == 0 || options.maxAlternatives == 0) {
@@ -1017,11 +1097,31 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
     }
     summary.status = "CertifiedBaseline";
     auto lastCheckpointAt = Clock::now();
+    auto lastBestImprovementAt = Clock::now();
     std::size_t inMemoryCommits = 0;
     std::size_t commitsSinceCheckpoint = 0;
     std::size_t passCommits = 0;
     std::size_t passNumber = 1;
+    std::size_t bestCertifiedGates = summary.gatesBefore;
+    std::size_t bestSeenGates = summary.gatesBefore;
+    std::size_t consecutiveEmptyRounds = 0;
+    std::size_t consecutiveCommits = 0;
+    std::size_t currentBatch1 = options.batch1;
+    std::size_t commitsSinceBranchSave = 0;
     bool periodicHardFailure = false;
+    struct SavedPath {
+        Move first;
+        std::optional<Move> second;
+        int gain = 0;
+    };
+    struct BranchPoint {
+        aig::Circuit circuit;
+        std::size_t round = 0;
+        int gates = 0;
+        std::vector<SavedPath> untried;
+        std::uint32_t seed = 1;
+    };
+    std::deque<BranchPoint> branchStack;
     std::vector<std::string> pendingTrace;
     const auto flushPendingTrace = [&]() {
         for (const auto& line : pendingTrace) trace << line;
@@ -1030,6 +1130,9 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
     };
     const auto publishCurrentCheckpoint = [&]() -> CheckpointOutcome {
         const auto count = current->index.gateCount();
+        if (static_cast<std::size_t>(count) >= bestCertifiedGates) {
+            return CheckpointOutcome::Published;
+        }
         const auto outcome = checkpoint(original, originalAiger, current->circuit(), count, output, checker,
                                         currentCkptTimeout(), verifyUntil, started, summary, metrics, lastCkptStats,
                                         log);
@@ -1037,7 +1140,8 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
             flushPendingTrace();
             lastCheckpointAt = Clock::now();
             commitsSinceCheckpoint = 0;
-            summary.gatesAfter = static_cast<std::size_t>(count);
+            bestCertifiedGates = static_cast<std::size_t>(count);
+            summary.gatesAfter = bestCertifiedGates;
             summary.commits = inMemoryCommits;
             summary.status = "CertifiedImprovement";
         }
@@ -1047,22 +1151,103 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
     PinQueue queue(*current, options.seed);
     metrics.scheduling += elapsed(indexStart);
     const char* policy = options.policy == OptimizeOptions::Policy::Greedy ? "greedy" : "lookahead2";
+    const auto tryBacktrack = [&]() -> bool {
+        if (options.backtrackDepth == 0 || metrics.backtracks >= options.maxBacktracks || branchStack.empty()) {
+            return false;
+        }
+        if (commitsSinceCheckpoint > 0 && static_cast<std::size_t>(current->index.gateCount()) < bestCertifiedGates &&
+            !periodicHardFailure) {
+            (void)publishCurrentCheckpoint();
+        }
+        while (!branchStack.empty() && Clock::now() < currentSearchUntil()) {
+            auto bp = std::move(branchStack.back());
+            branchStack.pop_back();
+            while (!bp.untried.empty() && Clock::now() < currentSearchUntil()) {
+                auto alt = std::move(bp.untried.front());
+                bp.untried.erase(bp.untried.begin());
+                const auto rebuildStart = Clock::now();
+                auto restored = std::make_unique<Revision>(bp.circuit.clone(), options.cacheDominatorProjections);
+                metrics.revisionRebuild += elapsed(rebuildStart);
+                ++metrics.revisionRebuilds;
+                const auto moveDeadline = currentSearchUntil();
+                auto one = verifyMove(*restored, alt.first, options, checker, moveDeadline, summary, metrics, log);
+                if (!one) continue;
+                const auto reb1 = Clock::now();
+                auto child = std::make_unique<Revision>(std::move(one->circuit), options.cacheDominatorProjections,
+                                                        std::move(one->aigerBytes));
+                metrics.revisionRebuild += elapsed(reb1);
+                ++metrics.revisionRebuilds;
+                std::optional<VerifiedMove> two;
+                if (alt.second) {
+                    two = verifyMove(*child, *alt.second, options, checker, moveDeadline, summary, metrics, log);
+                    if (!two) continue;
+                    const auto reb2 = Clock::now();
+                    child = std::make_unique<Revision>(std::move(two->circuit), options.cacheDominatorProjections,
+                                                       std::move(two->aigerBytes));
+                    metrics.revisionRebuild += elapsed(reb2);
+                    ++metrics.revisionRebuilds;
+                }
+                const auto count = child->index.gateCount();
+                if (restored->index.gateCount() - count != alt.gain) continue;
+                if (!bp.untried.empty()) branchStack.push_back(std::move(bp));
+                const auto fromGates = current->index.gateCount();
+                const auto steps = alt.second ? 2u : 1u;
+                pendingTrace.clear();
+                pendingTrace.push_back(formatTraceMove(alt.first, *one, summary.rounds, 1, alt.gain, policy));
+                if (two) pendingTrace.push_back(formatTraceMove(*alt.second, *two, summary.rounds, 2, alt.gain, policy));
+                current = std::move(child);
+                inMemoryCommits += steps;
+                commitsSinceCheckpoint = steps;
+                passCommits = steps;
+                consecutiveEmptyRounds = 0;
+                consecutiveCommits = 1;
+                currentBatch1 = options.batch1;
+                ++metrics.backtracks;
+                const auto qStart = Clock::now();
+                queue = PinQueue(*current, options.seed + static_cast<std::uint32_t>(metrics.backtracks * 17 + passNumber));
+                metrics.scheduling += elapsed(qStart);
+                if (static_cast<std::size_t>(count) < bestSeenGates) {
+                    bestSeenGates = static_cast<std::size_t>(count);
+                    lastBestImprovementAt = Clock::now();
+                    if (bestSeenGates < bestCertifiedGates) ++metrics.backtrackWins;
+                }
+                log << "backtrack=" << metrics.backtracks << " round=" << summary.rounds << " from_gates=" << fromGates
+                    << " restored_gates=" << restored->index.gateCount() << " to_gates=" << count
+                    << " best_certified=" << bestCertifiedGates << " alt_key=" << alt.first.key
+                    << " elapsed_s=" << elapsed(started) << '\n';
+                return true;
+            }
+        }
+        return false;
+    };
     while (Clock::now() < currentSearchUntil() && !periodicHardFailure &&
            (options.maxCommits == 0 || inMemoryCommits < options.maxCommits)) {
+        if (options.stallSeconds > 0.0 && elapsed(lastBestImprovementAt) >= options.stallSeconds) {
+            log << "status=StallStop stall_s=" << elapsed(lastBestImprovementAt)
+                << " best_gates=" << bestSeenGates << " certified_gates=" << bestCertifiedGates
+                << " elapsed_s=" << elapsed(started) << '\n';
+            break;
+        }
         const auto searchUntil = currentSearchUntil();
+        if (options.backtrackDepth > 0 && consecutiveEmptyRounds >= options.backtrackStallRounds) {
+            if (tryBacktrack()) continue;
+        }
         const auto queueStart = Clock::now();
-        auto pins = queue.take(options.batch1);
+        auto pins = queue.take(currentBatch1);
         if (pins.empty()) {
             if (options.multiPass && passCommits > 0 && Clock::now() < searchUntil) {
                 ++passNumber;
                 passCommits = 0;
                 queue = PinQueue(*current, options.seed + static_cast<std::uint32_t>(passNumber - 1));
-                pins = queue.take(options.batch1);
+                pins = queue.take(currentBatch1);
                 log << "pass=" << passNumber << " gates=" << current->index.gateCount()
                     << " certified_gates=" << summary.gatesAfter << " elapsed_s=" << elapsed(started) << '\n';
             }
             metrics.scheduling += elapsed(queueStart);
-            if (pins.empty()) break;
+            if (pins.empty()) {
+                if (tryBacktrack()) continue;
+                break;
+            }
         } else {
             metrics.scheduling += elapsed(queueStart);
         }
@@ -1071,21 +1256,25 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
         const auto firstUntil = options.policy == OptimizeOptions::Policy::Lookahead2
                                     ? std::min(batchUntil, Clock::now() + seconds(options.roundBudgetSeconds * 0.5))
                                     : batchUntil;
+        const bool allowLateDeep = options.lateDeepSearch && (passNumber >= 2 || consecutiveEmptyRounds >= 6);
+        const bool fullDualPolarity = options.dualDominatorPolarity && (passNumber >= 2 || consecutiveEmptyRounds >= 4);
         auto first = searchPins(*current, pins, options, firstUntil, summary.rounds, 1,
-                                "revision:" + std::to_string(inMemoryCommits), metrics, candidates);
+                                "revision:" + std::to_string(inMemoryCommits), metrics, candidates, allowLateDeep,
+                                fullDualPolarity);
         auto chosen = choosePaths(first.moves, pins, *current, queue, options, batchUntil,
-                                  summary.rounds, metrics, candidates);
+                                  summary.rounds, metrics, candidates, fullDualPolarity);
         const auto& paths = chosen.paths;
         for (std::size_t i = first.consumed; i < pins.size(); ++i) queue.retry(*current, pins[i]);
         bool accepted = false;
         std::size_t attempts = 0;
-        for (const auto& path : paths) {
+        for (std::size_t pathIdx = 0; pathIdx < paths.size(); ++pathIdx) {
+            const auto& path = paths[pathIdx];
             const auto moveDeadline = currentSearchUntil();
             if (Clock::now() >= moveDeadline || attempts >= options.cecShortlist) break;
             const auto steps = path.second ? 2u : 1u;
             if (options.maxCommits != 0 && inMemoryCommits + steps > options.maxCommits) continue;
             ++attempts;
-            auto one = verifyMove(*current, *path.first, checker, moveDeadline, summary, metrics, log);
+            auto one = verifyMove(*current, *path.first, options, checker, moveDeadline, summary, metrics, log);
             if (!one) continue;
             std::unique_ptr<Revision> child;
             if (chosen.cachedChild && chosen.cachedMove == path.first) {
@@ -1101,7 +1290,7 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
             auto touched = one->touched;
             std::optional<VerifiedMove> two;
             if (path.second) {
-                two = verifyMove(*child, *path.second, checker, moveDeadline, summary, metrics, log);
+                two = verifyMove(*child, *path.second, options, checker, moveDeadline, summary, metrics, log);
                 if (!two) continue;
                 touched.insert(touched.end(), two->touched.begin(), two->touched.end());
                 const auto rebuildTwoStart = Clock::now();
@@ -1115,49 +1304,103 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
                 log << "status=GainMismatch path=" << path.first->key << '\n';
                 continue;
             }
+            if (options.backtrackDepth > 0 && (branchStack.empty() || commitsSinceBranchSave >= 15)) {
+                std::vector<SavedPath> runners;
+                for (std::size_t j = pathIdx + 1; j < paths.size() && runners.size() < 2; ++j) {
+                    if (paths[j].gain <= 0) continue;
+                    if (paths[j].first->key == path.first->key) continue;
+                    runners.push_back({*paths[j].first, paths[j].second, paths[j].gain});
+                }
+                if (runners.empty() && commitsSinceBranchSave >= 30) {
+                    for (const auto& mv : first.moves) {
+                        if (runners.size() >= 2) break;
+                        if (mv.gain != 0 || mv.addedGates != 0) continue;
+                        if (mv.key == path.first->key) continue;
+                        runners.push_back({mv, std::nullopt, mv.gain});
+                    }
+                }
+                if (!runners.empty()) {
+                    if (branchStack.size() >= options.backtrackDepth) branchStack.pop_front();
+                    branchStack.push_back(BranchPoint{current->circuit().clone(), summary.rounds,
+                                                      current->index.gateCount(), std::move(runners), options.seed});
+                    commitsSinceBranchSave = 0;
+                }
+            }
+            const auto recordMoveStats = [&]() {
+                metrics.zeroGainCommitted += path.first->gain == 0;
+                metrics.negGainCommitted += path.first->gain < 0;
+                metrics.directRedundancyCommitted += path.first->directRemoval;
+                metrics.zeroWrapperCommitted += (path.first->addedGates == 0);
+                metrics.sa1Committed += (attachment(path.first->alternative).dominatorStuckAt == analysis::StuckAt::One);
+                if (path.second) {
+                    metrics.directRedundancyCommitted += path.second->directRemoval;
+                    metrics.zeroWrapperCommitted += (path.second->addedGates == 0);
+                    metrics.sa1Committed +=
+                        (attachment(path.second->alternative).dominatorStuckAt == analysis::StuckAt::One);
+                }
+            };
             if (options.checkpointEveryCommits == 1) {
-                const auto outcome = checkpoint(original, originalAiger, child->circuit(), count, output, checker,
-                                                currentCkptTimeout(), verifyUntil, started, summary, metrics,
-                                                lastCkptStats, log);
-                if (outcome != CheckpointOutcome::Published) {
-                    continue;
+                const bool beatCertified = static_cast<std::size_t>(count) < bestCertifiedGates;
+                if (beatCertified) {
+                    const auto outcome = checkpoint(original, originalAiger, child->circuit(), count, output, checker,
+                                                    currentCkptTimeout(), verifyUntil, started, summary, metrics,
+                                                    lastCkptStats, log);
+                    if (outcome != CheckpointOutcome::Published) {
+                        continue;
+                    }
+                    bestCertifiedGates = static_cast<std::size_t>(count);
+                    summary.gatesAfter = bestCertifiedGates;
+                    summary.commits = inMemoryCommits + steps;
+                    summary.status = "CertifiedImprovement";
                 }
                 trace << formatTraceMove(*path.first, *one, summary.rounds, 1, path.gain, policy);
                 if (two) trace << formatTraceMove(*path.second, *two, summary.rounds, 2, path.gain, policy);
                 trace.flush();
-                metrics.zeroGainCommitted += path.first->gain == 0;
-                metrics.negGainCommitted += path.first->gain < 0;
+                recordMoveStats();
                 const auto updateStart = Clock::now();
                 queue.refresh(*current, *child, touched);
                 metrics.scheduling += elapsed(updateStart);
                 current = std::move(child);
                 inMemoryCommits += steps;
                 passCommits += steps;
+                commitsSinceBranchSave += steps;
                 commitsSinceCheckpoint = 0;
                 lastCheckpointAt = Clock::now();
-                summary.gatesAfter = static_cast<std::size_t>(count);
-                summary.commits = inMemoryCommits;
-                summary.status = "CertifiedImprovement";
+                if (static_cast<std::size_t>(count) < bestSeenGates) {
+                    if (metrics.backtracks > 0 && beatCertified) {
+                        ++metrics.backtrackWins;
+                    }
+                    bestSeenGates = static_cast<std::size_t>(count);
+                    lastBestImprovementAt = Clock::now();
+                }
                 accepted = true;
                 break;
             }
             pendingTrace.push_back(formatTraceMove(*path.first, *one, summary.rounds, 1, path.gain, policy));
             if (two) pendingTrace.push_back(formatTraceMove(*path.second, *two, summary.rounds, 2, path.gain, policy));
-            metrics.zeroGainCommitted += path.first->gain == 0;
-            metrics.negGainCommitted += path.first->gain < 0;
+            recordMoveStats();
             const auto updateStart = Clock::now();
             queue.refresh(*current, *child, touched);
             metrics.scheduling += elapsed(updateStart);
             current = std::move(child);
             inMemoryCommits += steps;
             passCommits += steps;
+            commitsSinceBranchSave += steps;
             commitsSinceCheckpoint += steps;
+            if (static_cast<std::size_t>(count) < bestSeenGates) {
+                if (metrics.backtracks > 0 && static_cast<std::size_t>(count) < bestCertifiedGates) {
+                    ++metrics.backtrackWins;
+                }
+                bestSeenGates = static_cast<std::size_t>(count);
+                lastBestImprovementAt = Clock::now();
+            }
             accepted = true;
+            const bool strictlyBetter = static_cast<std::size_t>(count) < bestCertifiedGates;
             const bool countDue = commitsSinceCheckpoint >= options.checkpointEveryCommits;
             const bool intervalDue =
                 options.checkpointIntervalSeconds > 0.0 && elapsed(lastCheckpointAt) >= options.checkpointIntervalSeconds;
             const bool capReached = options.maxCommits != 0 && inMemoryCommits >= options.maxCommits;
-            if (countDue || intervalDue || capReached) {
+            if (strictlyBetter && (countDue || intervalDue || capReached)) {
                 const auto outcome = publishCurrentCheckpoint();
                 if (outcome == CheckpointOutcome::HardFailure) {
                     periodicHardFailure = true;
@@ -1171,12 +1414,30 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
             }
             break;
         }
+        if (accepted) {
+            consecutiveEmptyRounds = 0;
+            ++consecutiveCommits;
+            if (options.adaptiveBatch) {
+                currentBatch1 = consecutiveCommits >= 3 ? std::max<std::size_t>(12, options.batch1 / 2) : options.batch1;
+            }
+        } else {
+            consecutiveCommits = 0;
+            ++consecutiveEmptyRounds;
+            if (options.adaptiveBatch) {
+                if (consecutiveEmptyRounds >= 12) {
+                    currentBatch1 = std::min<std::size_t>(120, options.batch1 * 4);
+                } else if (consecutiveEmptyRounds >= 4) {
+                    currentBatch1 = std::min<std::size_t>(120, std::max(currentBatch1, options.batch1 * 2));
+                }
+            }
+        }
         log << "round=" << summary.rounds << " pins=" << first.consumed << '/' << pins.size()
             << " paths=" << paths.size() << " committed=" << accepted << " gates=" << current->index.gateCount()
             << " certified_gates=" << summary.gatesAfter << " elapsed_s=" << elapsed(started) << '\n';
         if (candidates) candidates->flush();
     }
-    if (commitsSinceCheckpoint > 0 && !periodicHardFailure) {
+    if (commitsSinceCheckpoint > 0 && !periodicHardFailure &&
+        static_cast<std::size_t>(current->index.gateCount()) < bestCertifiedGates) {
         const auto outcome = publishCurrentCheckpoint();
         if (outcome != CheckpointOutcome::Published) {
             log << "status=FinalCheckpointSkipped certified_gates=" << summary.gatesAfter
@@ -1202,6 +1463,11 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
         << " zero_gain_positive_paths=" << metrics.zeroGainPositivePaths
         << " neg_gain_explored=" << metrics.negGainExplored << " neg_gain_committed=" << metrics.negGainCommitted
         << " neg_gain_positive_paths=" << metrics.negGainPositivePaths
+        << " direct_red_found=" << metrics.directRedundancyFound
+        << " direct_red_committed=" << metrics.directRedundancyCommitted
+        << " zero_wrapper_committed=" << metrics.zeroWrapperCommitted
+        << " sa1_committed=" << metrics.sa1Committed
+        << " backtracks=" << metrics.backtracks << " backtrack_wins=" << metrics.backtrackWins
         << " lookahead_children=" << metrics.lookaheadChildren
         << " lookahead_truncated=" << metrics.lookaheadTruncated
         << " passes=" << passNumber
@@ -1253,6 +1519,16 @@ int runOptimizeCommand(int argc, char** argv) {
         else if (flag == "--adaptive-zero-lookahead") options.adaptiveZeroGainLookahead = true;
         else if (flag == "--causal-zero-lookahead") options.causalZeroLookahead = true;
         else if (flag == "--negative-lookahead-floor") options.negativeLookaheadFloor = std::stoi(need());
+        else if (flag == "--direct-redundancy") options.directRedundancy = true;
+        else if (flag == "--absorb-dominator") options.absorbDominator = true;
+        else if (flag == "--dual-dominator-polarity") options.dualDominatorPolarity = true;
+        else if (flag == "--adaptive-batch") options.adaptiveBatch = true;
+        else if (flag == "--structural-tie-break") options.structuralTieBreak = true;
+        else if (flag == "--late-deep-search") options.lateDeepSearch = true;
+        else if (flag == "--backtrack-depth") options.backtrackDepth = std::stoull(need());
+        else if (flag == "--backtrack-stall-rounds") options.backtrackStallRounds = std::stoull(need());
+        else if (flag == "--max-backtracks") options.maxBacktracks = std::stoull(need());
+        else if (flag == "--stall-seconds") options.stallSeconds = std::stod(need());
         else if (flag == "--equal-lookahead-share") options.equalLookaheadShare = true;
         else if (flag == "--round-budget-seconds") options.roundBudgetSeconds = std::stod(need());
         else if (flag == "--limit-seconds") options.limitSeconds = std::stod(need());

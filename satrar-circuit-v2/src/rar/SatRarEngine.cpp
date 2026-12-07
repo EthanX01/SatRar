@@ -129,6 +129,9 @@ std::string canonicalKey(const aig::Circuit& circuit, const Alternative& alterna
             out << circuit.nodes().at(pin.wire.destination).aagVar << ',' << int(pin.wire.inputPin) << ','
                 << (pin.stuckAt == analysis::StuckAt::One ? 1 : 0) << ','
                 << circuit.nodes().at(candidate.attachment.dominator).aagVar << ',';
+            if (candidate.attachment.dominatorStuckAt == analysis::StuckAt::One) {
+                out << "1:";
+            }
             if constexpr (std::is_same_v<std::decay_t<decltype(candidate)>, WireAlternative>) {
                 out << "w," << candidate.source.raw();
             } else {
@@ -228,7 +231,7 @@ std::vector<Alternative> SatRarEngine::run() {
         targetOracle.emplace(context_.net());
         (void)targetOracle->setAssumptions(context_.requirements());
     }
-    std::set<std::tuple<aig::NodeId, std::vector<std::uint32_t>, std::vector<std::uint32_t>>> seen;
+    std::set<std::tuple<aig::NodeId, int, std::vector<std::uint32_t>, std::vector<std::uint32_t>>> seen;
     std::set<std::vector<std::uint32_t>> installed;
     context_.markTargetFanoutCone(target_.wire.destination);
 
@@ -237,9 +240,32 @@ std::vector<Alternative> SatRarEngine::run() {
         if (options_.excludeTargetDirectReceiverGates && dom == target_.wire.destination) {
             continue;
         }
-        const auto domVar = circuit.nodes()[dom].aagVar;
+        const auto& domNode = circuit.nodes()[dom];
+        const auto domVar = domNode.aagVar;
+        std::array<analysis::StuckAt, 2> domPolarities{analysis::StuckAt::Zero, analysis::StuckAt::One};
+        std::size_t domPolarityCount = 1;
+        if (options_.includeDominatorSa1) {
+            if (options_.preferNativeDominatorPolarity) {
+                const bool canAbsorb = domNode.isLogic() && domNode.inputLiterals().size() < 8;
+                const auto kind = domNode.isLogic() ? domNode.gateKind() : aig::GateKind::And;
+                if (canAbsorb && (kind == aig::GateKind::Nand || kind == aig::GateKind::Or)) {
+                    domPolarities[0] = analysis::StuckAt::One;
+                    domPolarityCount = 1;
+                } else if (canAbsorb && (kind == aig::GateKind::Not || kind == aig::GateKind::Buf)) {
+                    domPolarityCount = 2;
+                } else {
+                    domPolarities[0] = analysis::StuckAt::Zero;
+                    domPolarityCount = 1;
+                }
+            } else {
+                domPolarityCount = 2;
+            }
+        }
+        for (std::size_t polIdx = 0; polIdx < domPolarityCount; ++polIdx) {
+        const auto domStuck = domPolarities[polIdx];
+        if (cancelled(options_, statistics_, "dominator")) break;
         statistics_.limitScope = "dominator:" + std::to_string(domVar);
-        context_.setDominatorOutputFault({dom, analysis::StuckAt::Zero});
+        context_.setDominatorOutputFault({dom, domStuck});
         auto domMa = context_.computeMandatoryAssignments();
         if (!learnSnapshot(domMa)) {
             ++statistics_.redundantDominators;
@@ -258,11 +284,11 @@ std::vector<Alternative> SatRarEngine::run() {
             const auto lhs = rawsOf(operands);
             const auto rhs = rawsOf(choices);
             statistics_.profileCanonical += since(began);
-            if (lhs.empty() || !seen.emplace(dom, lhs, rhs).second) {
+            if (lhs.empty() || !seen.emplace(dom, static_cast<int>(domStuck), lhs, rhs).second) {
                 return false;
             }
             trace(std::string("emit\t") + evidence);
-            Attachment attach{target_, dom, evidence};
+            Attachment attach{target_, dom, evidence, domStuck};
             if (lhs.size() == 1 && rhs.empty()) {
                 results.emplace_back(WireAlternative{attach, ~Literal(lhs.front())});
                 return true;
@@ -555,6 +581,7 @@ std::vector<Alternative> SatRarEngine::run() {
             }
         }
         statistics_.profileTrials += since(trialsStart);
+        }
     }
     statistics_.profileProjection = context_.profile().projectionSeconds;
     statistics_.profileSetup = context_.profile().propagationSeconds;

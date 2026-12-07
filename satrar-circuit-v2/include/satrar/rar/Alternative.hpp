@@ -14,6 +14,7 @@ struct Attachment {
     analysis::PinFault target;
     aig::NodeId dominator = aig::kInvalidNodeId;
     std::string evidence;
+    analysis::StuckAt dominatorStuckAt = analysis::StuckAt::Zero;
 };
 
 struct WireAlternative {

@@ -41,6 +41,11 @@ struct SatRarOptions {
     bool enableLearning = true;
     bool enableImplicationFilter = true;
     bool excludeTargetDirectReceiverGates = false;
+    /// Also search dominator stuck-at-1 faults (OR-wrapper / NAND-absorption dual of dominator sa0).
+    bool includeDominatorSa1 = false;
+    /// When includeDominatorSa1 is true, only probe the dominator polarity that natively absorbs
+    /// without adding a wrapper gate (sa1 for NAND/OR, sa0 for AND/NOR, both for NOT/BUF).
+    bool preferNativeDominatorPolarity = false;
     unsigned maxDecisionDepth = 2;
     std::size_t maxTrials = 20000;
     std::function<void(const std::string&)> trace;

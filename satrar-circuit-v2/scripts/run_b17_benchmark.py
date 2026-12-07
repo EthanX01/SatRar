@@ -50,6 +50,16 @@ class RunConfig:
     compact_logs: bool = False
     causal_zero_lookahead: bool = False
     negative_lookahead_floor: int = 0
+    direct_redundancy: bool = False
+    absorb_dominator: bool = False
+    dual_dominator_polarity: bool = False
+    adaptive_batch: bool = False
+    structural_tie_break: bool = False
+    late_deep_search: bool = False
+    backtrack_depth: int = 0
+    backtrack_stall_rounds: int = 120
+    max_backtracks: int = 8
+    stall_seconds: float = 0.0
 
 
 def repo_root() -> Path:
@@ -327,6 +337,32 @@ def build_suite(suite: str, include_focused: bool) -> List[RunConfig]:
             RunConfig("neg_m1", limit_seconds=180, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True, checkpoint_every=50, checkpoint_interval_seconds=60, multi_pass=True, compact_logs=True, negative_lookahead_floor=-1),
             RunConfig("neg_m2", limit_seconds=180, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True, checkpoint_every=50, checkpoint_interval_seconds=60, multi_pass=True, compact_logs=True, negative_lookahead_floor=-2),
         ]
+    if suite == "stage6-full":
+        return [
+            RunConfig(
+                "stage6_p012_bt",
+                limit_seconds=7200,
+                policy="lookahead2",
+                width=1,
+                zero_lookahead=True,
+                adaptive_zero_lookahead=True,
+                checkpoint_every=50,
+                checkpoint_interval_seconds=60,
+                multi_pass=True,
+                compact_logs=True,
+                negative_lookahead_floor=-1,
+                direct_redundancy=True,
+                absorb_dominator=True,
+                dual_dominator_polarity=True,
+                adaptive_batch=True,
+                structural_tie_break=True,
+                late_deep_search=True,
+                backtrack_depth=4,
+                backtrack_stall_rounds=120,
+                max_backtracks=8,
+                stall_seconds=600.0,
+            ),
+        ]
     if suite == "stage3-policy":
         return [
             RunConfig("baseline_off", limit_seconds=60, width=3, zero_lookahead=False),
@@ -449,6 +485,24 @@ def build_command(binary: Path, input_path: Path, output_path: Path, cfg: RunCon
         cmd.append("--causal-zero-lookahead")
     if cfg.negative_lookahead_floor != 0:
         cmd.extend(["--negative-lookahead-floor", str(cfg.negative_lookahead_floor)])
+    if cfg.direct_redundancy:
+        cmd.append("--direct-redundancy")
+    if cfg.absorb_dominator:
+        cmd.append("--absorb-dominator")
+    if cfg.dual_dominator_polarity:
+        cmd.append("--dual-dominator-polarity")
+    if cfg.adaptive_batch:
+        cmd.append("--adaptive-batch")
+    if cfg.structural_tie_break:
+        cmd.append("--structural-tie-break")
+    if cfg.late_deep_search:
+        cmd.append("--late-deep-search")
+    if cfg.backtrack_depth > 0:
+        cmd.extend(["--backtrack-depth", str(cfg.backtrack_depth)])
+        cmd.extend(["--backtrack-stall-rounds", str(cfg.backtrack_stall_rounds)])
+        cmd.extend(["--max-backtracks", str(cfg.max_backtracks)])
+    if cfg.stall_seconds > 0.0:
+        cmd.extend(["--stall-seconds", f"{cfg.stall_seconds:g}"])
     return cmd
 
 
@@ -578,7 +632,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run reproducible sequential satrar_v2 benchmarks.")
     parser.add_argument(
         "--suite",
-        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-w1-ablation", "stage3-policy", "stage3-focused", "stage4-speedup", "stage5-best", "stage5-checkpoint", "stage5-negative"),
+        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-w1-ablation", "stage3-policy", "stage3-focused", "stage4-speedup", "stage5-best", "stage5-checkpoint", "stage5-negative", "stage6-full"),
         default="full",
         help="Benchmark suite to run (default: full = 30s smoke + 60s standard).",
     )
@@ -625,6 +679,12 @@ def main() -> int:
         type=int,
         default=None,
         help="Optional override for every config's --negative-lookahead-floor (e.g. -1 or -2).",
+    )
+    parser.add_argument(
+        "--stall-seconds",
+        type=float,
+        default=None,
+        help="Optional override for every config's --stall-seconds early stop.",
     )
     parser.add_argument(
         "--include-focused",
@@ -723,6 +783,10 @@ def main() -> int:
         if args.negative_lookahead_floor > 0 or args.negative_lookahead_floor < -4:
             raise ValueError("--negative-lookahead-floor must be in [-4, 0].")
         configs = [dataclasses.replace(cfg, negative_lookahead_floor=args.negative_lookahead_floor) for cfg in configs]
+    if args.stall_seconds is not None:
+        if args.stall_seconds < 0:
+            raise ValueError("--stall-seconds must be non-negative.")
+        configs = [dataclasses.replace(cfg, stall_seconds=args.stall_seconds) for cfg in configs]
 
     manifest: Dict[str, object] = {
         "created_at": dt.datetime.now().astimezone().isoformat(),
@@ -953,6 +1017,12 @@ def main() -> int:
                 "neg_gain_explored": profile_kv.get("neg_gain_explored", "0"),
                 "neg_gain_positive_paths": profile_kv.get("neg_gain_positive_paths", "0"),
                 "neg_gain_committed": profile_kv.get("neg_gain_committed", "0"),
+                "direct_red_found": profile_kv.get("direct_red_found", "0"),
+                "direct_red_committed": profile_kv.get("direct_red_committed", "0"),
+                "zero_wrapper_committed": profile_kv.get("zero_wrapper_committed", "0"),
+                "sa1_committed": profile_kv.get("sa1_committed", "0"),
+                "backtracks": profile_kv.get("backtracks", "0"),
+                "backtrack_wins": profile_kv.get("backtrack_wins", "0"),
                 "negative_floor": cfg.negative_lookahead_floor,
                 "lookahead_children": profile_kv.get("lookahead_children", "0"),
                 "lookahead_truncated": profile_kv.get("lookahead_truncated", "0"),

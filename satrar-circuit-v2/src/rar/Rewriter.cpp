@@ -118,6 +118,12 @@ aig::Circuit Rewriter::addAlternative(const aig::Circuit& circuit, const Alterna
             }
             return edge;
         };
+        const bool isSa1 = attachment.dominatorStuckAt == analysis::StuckAt::One;
+        if constexpr (std::is_same_v<std::decay_t<decltype(candidate)>, WireAlternative>) {
+            if ((!isSa1 && candidate.source == Literal(1)) || (isSa1 && candidate.source == Literal(0))) {
+                return;
+            }
+        }
         Literal condition;
         if constexpr (std::is_same_v<std::decay_t<decltype(candidate)>, WireAlternative>) {
             condition = safe(candidate.source);
@@ -138,8 +144,13 @@ aig::Circuit Rewriter::addAlternative(const aig::Circuit& circuit, const Alterna
             }
             condition = ~term;
         }
-        const auto wrapper = appendAnd(result, next, Literal::fromVariable(node.aagVar), condition);
-        result.substituteAigVar(node.aagVar, wrapper, result.findNodeByAigVar(wrapper.variable()));
+        if (!isSa1) {
+            const auto wrapper = appendAnd(result, next, Literal::fromVariable(node.aagVar), condition);
+            result.substituteAigVar(node.aagVar, wrapper, result.findNodeByAigVar(wrapper.variable()));
+        } else {
+            const auto invWrapper = appendAnd(result, next, ~Literal::fromVariable(node.aagVar), condition);
+            result.substituteAigVar(node.aagVar, ~invWrapper, result.findNodeByAigVar(invWrapper.variable()));
+        }
     }, alt);
     result.validate();
     return result;

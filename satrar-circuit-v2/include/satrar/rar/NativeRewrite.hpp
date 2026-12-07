@@ -43,10 +43,11 @@ class NativeRewrite {
 public:
     explicit NativeRewrite(const NativeRewriteIndex& index);
 
-    void add(const Alternative& alternative);
+    void add(const Alternative& alternative, bool absorbIntoDominator = false);
     void remove(analysis::PinFault target);
 
     [[nodiscard]] int gateCount() const noexcept { return gates_; }
+    [[nodiscard]] std::size_t addedGateCount() const noexcept { return addedNames_.size(); }
     [[nodiscard]] aig::Circuit materialize() const;
     [[nodiscard]] std::vector<std::uint32_t> affectedVariables() const;
     [[nodiscard]] std::vector<std::uint32_t> triggerVariables() const;

@@ -193,10 +193,30 @@ Literal NativeRewrite::append(GateKind kind, std::vector<Literal> inputs) {
     return Literal::fromVariable(variable(id));
 }
 
-void NativeRewrite::add(const Alternative& alternative) {
+void NativeRewrite::add(const Alternative& alternative, bool absorbIntoDominator) {
     std::visit([&](const auto& candidate) {
         const auto dom = candidate.attachment.dominator;
+        const bool isSa1 = candidate.attachment.dominatorStuckAt == analysis::StuckAt::One;
         if (!index_.circuit_.nodes().at(dom).isLogic()) throw std::invalid_argument("invalid attachment gate");
+        if constexpr (std::is_same_v<std::decay_t<decltype(candidate)>, WireAlternative>) {
+            // Direct removal marker: AND(dom, 1) == dom (sa0) or OR(dom, 0) == dom (sa1) is a 0-gate noop.
+            if (!isSa1 && candidate.source == Literal(1)) return;
+            if (isSa1 && candidate.source == Literal(0)) return;
+        }
+        const auto domGate = gate(dom);
+        constexpr std::size_t kMaxAbsorbedArity = 8;
+        const auto canAbsorbDom = [&](GateKind kind) {
+            if (!absorbIntoDominator) return false;
+            if (kind == GateKind::Not || kind == GateKind::Buf) return true;
+            if (domGate.inputs.size() >= kMaxAbsorbedArity) return false;
+            if (!isSa1) return kind == GateKind::And || kind == GateKind::Nor;
+            return kind == GateKind::Or || kind == GateKind::Nand;
+        };
+        const bool absorb = canAbsorbDom(domGate.kind);
+        // Under sa0: dom_new = AND(dom, condition) where condition = source (wire) or NAND(operands) (gate).
+        // Under sa1: dom_new = OR(dom, ~condition) = NAND(a, b, condition) when dom is NAND(a, b).
+        const bool needNegCondition =
+            isSa1 && !(absorb && (domGate.kind == GateKind::Nand || domGate.kind == GateKind::Not));
         Literal condition;
         if constexpr (std::is_same_v<std::decay_t<decltype(candidate)>, WireAlternative>) {
             condition = candidate.source;
@@ -208,10 +228,86 @@ void NativeRewrite::add(const Alternative& alternative) {
             } else if (!candidate.disjunction.empty()) {
                 operands.push_back(append(GateKind::Or, candidate.disjunction));
             }
-            condition = operands.size() == 1 ? ~operands.front() : append(GateKind::Nand, std::move(operands));
+            if (operands.size() == 1) {
+                condition = ~operands.front();
+            } else if (needNegCondition) {
+                // Directly emit AND(operands) == ~condition to avoid NAND + NOT inversion.
+                const auto trigger = append(GateKind::And, std::move(operands));
+                if (absorb && domGate.kind == GateKind::Or) {
+                    auto next = domGate;
+                    next.inputs.push_back(trigger);
+                    update(dom, std::move(next));
+                } else if (absorb && domGate.kind == GateKind::Buf) {
+                    auto next = domGate;
+                    next.kind = GateKind::Or;
+                    next.inputs.push_back(trigger);
+                    update(dom, std::move(next));
+                } else {
+                    const auto wrapper = append(GateKind::Or, {Literal::fromVariable(variable(dom)), trigger});
+                    replaceUses(dom, wrapper, driver(wrapper));
+                }
+                return;
+            } else {
+                condition = append(GateKind::Nand, std::move(operands));
+            }
         }
-        const auto wrapper = append(GateKind::And, {Literal::fromVariable(variable(dom)), condition});
-        replaceUses(dom, wrapper, driver(wrapper));
+        if (absorb) {
+            auto next = domGate;
+            if (!isSa1) {
+                if (next.kind == GateKind::And) {
+                    next.inputs.push_back(condition);
+                    update(dom, std::move(next));
+                    return;
+                }
+                if (next.kind == GateKind::Nor) {
+                    next.inputs.push_back(~condition);
+                    update(dom, std::move(next));
+                    return;
+                }
+                if (next.kind == GateKind::Not) {
+                    next.kind = GateKind::Nor;
+                    next.inputs.push_back(~condition);
+                    update(dom, std::move(next));
+                    return;
+                }
+                if (next.kind == GateKind::Buf) {
+                    next.kind = GateKind::And;
+                    next.inputs.push_back(condition);
+                    update(dom, std::move(next));
+                    return;
+                }
+            } else {
+                if (next.kind == GateKind::Nand) {
+                    next.inputs.push_back(condition);
+                    update(dom, std::move(next));
+                    return;
+                }
+                if (next.kind == GateKind::Or) {
+                    next.inputs.push_back(~condition);
+                    update(dom, std::move(next));
+                    return;
+                }
+                if (next.kind == GateKind::Not) {
+                    next.kind = GateKind::Nand;
+                    next.inputs.push_back(condition);
+                    update(dom, std::move(next));
+                    return;
+                }
+                if (next.kind == GateKind::Buf) {
+                    next.kind = GateKind::Or;
+                    next.inputs.push_back(~condition);
+                    update(dom, std::move(next));
+                    return;
+                }
+            }
+        }
+        if (!isSa1) {
+            const auto wrapper = append(GateKind::And, {Literal::fromVariable(variable(dom)), condition});
+            replaceUses(dom, wrapper, driver(wrapper));
+        } else {
+            const auto wrapper = append(GateKind::Or, {Literal::fromVariable(variable(dom)), ~condition});
+            replaceUses(dom, wrapper, driver(wrapper));
+        }
     }, alternative);
 }
 

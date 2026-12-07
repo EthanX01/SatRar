@@ -27,6 +27,26 @@ struct OptimizeOptions {
     bool causalZeroLookahead = false;
     /// Fallback lookahead floor for negative-gain first-step moves (0 disables; e.g. -1 or -2 only triggers when paths is empty).
     int negativeLookaheadFloor = 0;
+    /// P0.1: Directly remove target pins proved unconditionally redundant (targetConflict == true) without adding a wrapper.
+    bool directRedundancy = false;
+    /// P0.2: Absorb alternative conditions directly into compatible native multi-input dominator gates (AND/NOR/OR/NAND/NOT/BUF).
+    bool absorbDominator = false;
+    /// P0.3: Search both dominator sa0 (AND-dual) and dominator sa1 (OR/NAND-dual) polarities.
+    bool dualDominatorPolarity = false;
+    /// P1.1: Dynamically shrink batch1 on active commit streaks and enlarge on consecutive empty rounds.
+    bool adaptiveBatch = false;
+    /// P1.2: Break equal-gain ties in favor of zero-wrapper absorption and higher unlocked MFFC.
+    bool structuralTieBreak = false;
+    /// P2: On late passes or stalls, enable SrarSubCircuit and TwoWayRarL1 probes on high-MFFC pins.
+    bool lateDeepSearch = false;
+    /// Maximum saved branch checkpoints for backtracking (0 disables backtracking).
+    std::size_t backtrackDepth = 0;
+    /// Consecutive empty rounds before backtracking to an alternate branch decision.
+    std::size_t backtrackStallRounds = 120;
+    /// Maximum number of backtracks allowed in a single run.
+    std::size_t maxBacktracks = 8;
+    /// Early-stop after this many seconds without any strict new global-best gate reduction (0 disables).
+    double stallSeconds = 0.0;
     /// Split remaining lookahead budget equally across remaining child slots instead of letting earlier positive children consume all time.
     bool equalLookaheadShare = false;
     /// Per-round search cap in seconds (hop-1 uses half of this budget under Lookahead2).
