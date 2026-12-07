@@ -20,6 +20,7 @@
 #include <cerrno>
 #include <csignal>
 #include <fcntl.h>
+#include <poll.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -148,16 +149,21 @@ bool runAbc(const std::filesystem::path& executable, const std::filesystem::path
     const std::string dir = directory.string();
     const std::string logPath = (directory / "abc.log").string();
 
-    const int logFd = open(logPath.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0600);
+    const int logFd = open(logPath.c_str(), O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0600);
     if (logFd < 0) {
         exitCode = 1;
         return false;
     }
-    const int devNull = open("/dev/null", O_RDONLY);
+    const int devNull = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    if (devNull < 0) {
+        close(logFd);
+        exitCode = 1;
+        return false;
+    }
     int execPipe[2] = {-1, -1};
     if (pipe(execPipe) != 0) {
         close(logFd);
-        if (devNull >= 0) close(devNull);
+        close(devNull);
         exitCode = 1;
         return false;
     }
@@ -165,7 +171,7 @@ bool runAbc(const std::filesystem::path& executable, const std::filesystem::path
         close(execPipe[0]);
         close(execPipe[1]);
         close(logFd);
-        if (devNull >= 0) close(devNull);
+        close(devNull);
         exitCode = 1;
         return false;
     }
@@ -186,30 +192,73 @@ bool runAbc(const std::filesystem::path& executable, const std::filesystem::path
         };
         (void)setpgid(0, 0);
         close(execPipe[0]);
-        if (devNull >= 0) {
-            if (dup2(devNull, STDIN_FILENO) < 0) failChild(errno, 126);
-            if (devNull != STDIN_FILENO) close(devNull);
+        int childLogFd = logFd;
+        if (childLogFd == STDIN_FILENO) {
+            childLogFd = fcntl(childLogFd, F_DUPFD_CLOEXEC, 3);
+            if (childLogFd < 0) failChild(errno, 126);
         }
-        if (dup2(logFd, STDOUT_FILENO) < 0 || dup2(logFd, STDERR_FILENO) < 0) failChild(errno, 126);
-        if (logFd != STDOUT_FILENO && logFd != STDERR_FILENO) close(logFd);
+        if (devNull == STDIN_FILENO) {
+            const int flags = fcntl(STDIN_FILENO, F_GETFD);
+            if (flags < 0 || fcntl(STDIN_FILENO, F_SETFD, flags & ~FD_CLOEXEC) != 0) failChild(errno, 126);
+        } else {
+            if (dup2(devNull, STDIN_FILENO) < 0) failChild(errno, 126);
+        }
+        if (childLogFd == STDOUT_FILENO) {
+            const int flags = fcntl(STDOUT_FILENO, F_GETFD);
+            if (flags < 0 || fcntl(STDOUT_FILENO, F_SETFD, flags & ~FD_CLOEXEC) != 0) failChild(errno, 126);
+        } else {
+            if (dup2(childLogFd, STDOUT_FILENO) < 0) failChild(errno, 126);
+        }
+        if (childLogFd == STDERR_FILENO) {
+            const int flags = fcntl(STDERR_FILENO, F_GETFD);
+            if (flags < 0 || fcntl(STDERR_FILENO, F_SETFD, flags & ~FD_CLOEXEC) != 0) failChild(errno, 126);
+        } else {
+            if (dup2(childLogFd, STDERR_FILENO) < 0) failChild(errno, 126);
+        }
         if (chdir(dir.c_str()) != 0) failChild(errno, 126);
         execv(bin.c_str(), argv);
         failChild(errno, 127);
     }
 
     close(logFd);
-    if (devNull >= 0) close(devNull);
+    close(devNull);
     close(execPipe[1]);
     if (pid < 0) {
         close(execPipe[0]);
         exitCode = 1;
         return false;
     }
+    (void)setpgid(pid, pid);
+
+    const auto killAndReap = [&](int code) {
+        int status = 0;
+        kill(-pid, SIGKILL);
+        kill(pid, SIGKILL);
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        exitCode = code;
+        return false;
+    };
 
     int childErrno = 0;
     std::size_t received = 0;
     auto* buffer = reinterpret_cast<char*>(&childErrno);
     while (received < sizeof(childErrno)) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+            close(execPipe[0]);
+            return killAndReap(-1);
+        }
+        const auto remainingMs = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+        struct pollfd pfd{};
+        pfd.fd = execPipe[0];
+        pfd.events = POLLIN;
+        const int ready = poll(&pfd, 1, static_cast<int>(std::min<long long>(remainingMs, 1000)));
+        if (ready < 0) {
+            if (errno == EINTR) continue;
+            close(execPipe[0]);
+            return killAndReap(1);
+        }
+        if (ready == 0) continue;
         const ssize_t count = read(execPipe[0], buffer + received, sizeof(childErrno) - received);
         if (count > 0) {
             received += static_cast<std::size_t>(count);
@@ -241,25 +290,17 @@ bool runAbc(const std::filesystem::path& executable, const std::filesystem::path
             return true;
         }
         if (state < 0 && errno != EINTR) {
-            kill(-pid, SIGKILL);
-            kill(pid, SIGKILL);
-            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
-            exitCode = 1;
-            return false;
+            return killAndReap(1);
         }
         const auto now = std::chrono::steady_clock::now();
         if (now >= deadline) {
-            kill(-pid, SIGKILL);
-            kill(pid, SIGKILL);
-            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
-            exitCode = -1;
-            return false;
+            return killAndReap(-1);
         }
         const auto remaining = deadline - now;
-        const auto poll = (now - started) < std::chrono::milliseconds(50)
-                              ? std::chrono::milliseconds(1)
-                              : std::chrono::milliseconds(5);
-        std::this_thread::sleep_for(remaining < poll ? remaining : poll);
+        const auto pollDelay = (now - started) < std::chrono::milliseconds(50)
+                                   ? std::chrono::milliseconds(1)
+                                   : std::chrono::milliseconds(5);
+        std::this_thread::sleep_for(remaining < pollDelay ? remaining : pollDelay);
     }
 #endif
 }
@@ -275,7 +316,7 @@ std::string trim(std::string text) {
     return text.substr(begin);
 }
 
-AbcAnswer classifyText(const std::string& text, std::vector<std::optional<bool>>& inputs) {
+AbcAnswer classifyText(const std::string& text, std::vector<std::optional<bool>>& inputs, std::size_t maxInputs) {
     int conclusions = 0;
     bool error = false;
     AbcAnswer answer = AbcAnswer::Undecided;
@@ -302,9 +343,14 @@ AbcAnswer classifyText(const std::string& text, std::vector<std::optional<bool>>
     if (error || conclusions != 1) return AbcAnswer::Error;
     if (answer == AbcAnswer::NotEquivalent) {
         for (std::sregex_iterator match(text.begin(), text.end(), pattern), done; match != done; ++match) {
-            const auto index = std::stoul((*match)[1].str());
-            if (inputs.size() <= index) inputs.resize(index + 1);
-            inputs[index] = (*match)[2].str() == "1";
+            try {
+                const auto index = std::stoull((*match)[1].str());
+                if (index >= maxInputs) continue;
+                if (inputs.size() <= index) inputs.resize(static_cast<std::size_t>(index) + 1);
+                inputs[static_cast<std::size_t>(index)] = (*match)[2].str() == "1";
+            } catch (...) {
+                return AbcAnswer::Error;
+            }
         }
     }
     return answer;
@@ -523,7 +569,7 @@ std::vector<EquivalenceResult> EquivalenceChecker::checkAll(const std::vector<Ci
                 continue;
             }
             std::vector<std::optional<bool>> inputs;
-            const auto answer = classifyText(blocks[index].text, inputs);
+            const auto answer = classifyText(blocks[index].text, inputs, pairs[index].left->primaryInputIds().size());
             auto decided = finishPair(answer, inputs, *pairs[index].left, *pairs[index].right);
             decided.elapsedSeconds = results[index].elapsedSeconds;
             results[index] = std::move(decided);

@@ -46,6 +46,13 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+def rel_or_abs(path: Path, root: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -54,18 +61,30 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def run_capture(cmd: List[str], cwd: Path, env: Optional[Dict[str, str]] = None, stdin_text: Optional[str] = None) -> Tuple[int, str, str]:
-    proc = subprocess.run(
-        cmd,
-        cwd=str(cwd),
-        env=env,
-        input=stdin_text,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    return proc.returncode, proc.stdout, proc.stderr
+def run_capture(
+    cmd: List[str],
+    cwd: Path,
+    env: Optional[Dict[str, str]] = None,
+    stdin_text: Optional[str] = None,
+    timeout_s: Optional[float] = None,
+) -> Tuple[int, str, str, bool]:
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(cwd),
+            env=env,
+            input=stdin_text,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout_s,
+        )
+        return proc.returncode, proc.stdout, proc.stderr, False
+    except subprocess.TimeoutExpired as exc:
+        out = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        err = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        return -1, out, err + f"\n[runner] subprocess timed out after {timeout_s}s\n", True
 
 
 def detect_binary(root: Path, explicit: Optional[str]) -> Path:
@@ -75,31 +94,67 @@ def detect_binary(root: Path, explicit: Optional[str]) -> Path:
             raise FileNotFoundError(f"satrar_v2 binary not found: {candidate}")
         return candidate
     v2 = root / "satrar-circuit-v2"
-    candidates = [
-        v2 / "build-macos" / "satrar_v2",
-        v2 / "build-msvc" / "release-ninja" / "satrar_v2.exe",
-        v2 / "build-msvc" / "Release" / "satrar_v2.exe",
-        v2 / "build" / "satrar_v2",
-    ]
+    if platform.system() == "Windows":
+        candidates = [
+            v2 / "build-msvc" / "release-ninja" / "satrar_v2.exe",
+            v2 / "build-msvc" / "Release" / "satrar_v2.exe",
+            v2 / "build" / "Release" / "satrar_v2.exe",
+            v2 / "build" / "satrar_v2.exe",
+        ]
+    else:
+        candidates = [
+            v2 / "build-macos" / "satrar_v2",
+            v2 / "build" / "satrar_v2",
+        ]
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve()
-    raise FileNotFoundError("Could not locate satrar_v2 executable; pass --binary explicitly.")
+    raise FileNotFoundError("Could not locate satrar_v2 executable for this OS; pass --binary explicitly.")
 
 
-def detect_abc(root: Path, explicit: Optional[str]) -> Tuple[Optional[Path], str]:
+def parse_cmake_cache(binary: Path) -> Dict[str, str]:
+    info: Dict[str, str] = {}
+    for parent in (binary.parent, binary.parent.parent):
+        cache = parent / "CMakeCache.txt"
+        if not cache.is_file():
+            continue
+        info["cmake_cache"] = str(cache)
+        for line in cache.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("#") or line.startswith("//") or "=" not in line:
+                continue
+            key_type, val = line.split("=", 1)
+            key = key_type.split(":", 1)[0]
+            if key in (
+                "CMAKE_BUILD_TYPE",
+                "CMAKE_CXX_COMPILER",
+                "CMAKE_CXX_FLAGS_RELEASE",
+                "CMAKE_GENERATOR",
+                "SATRAR_ABC_EXECUTABLE",
+            ):
+                info[key] = val.strip()
+        break
+    return info
+
+
+def detect_abc(root: Path, explicit: Optional[str], cmake_info: Dict[str, str]) -> Tuple[Optional[Path], str]:
     chosen: Optional[Path] = None
     if explicit:
         chosen = Path(explicit).expanduser().resolve()
     elif os.environ.get("SATRAR_ABC_EXE"):
         chosen = Path(os.environ["SATRAR_ABC_EXE"]).expanduser().resolve()
-    else:
-        for name in ("yosys-abc", "abc"):
+    elif cmake_info.get("SATRAR_ABC_EXECUTABLE"):
+        candidate = Path(cmake_info["SATRAR_ABC_EXECUTABLE"])
+        if candidate.is_file():
+            chosen = candidate.resolve()
+
+    if chosen is None:
+        names = ("yosys-abc.exe", "abc.exe") if platform.system() == "Windows" else ("yosys-abc", "abc")
+        for name in names:
             found = shutil.which(name)
             if found:
                 chosen = Path(found).resolve()
                 break
-        if chosen is None:
+        if chosen is None and platform.system() == "Windows":
             win_abc = root / "satrar-cpp" / "tools" / "abc" / "bin" / "yosys-abc.exe"
             if win_abc.is_file():
                 chosen = win_abc.resolve()
@@ -108,22 +163,32 @@ def detect_abc(root: Path, explicit: Optional[str]) -> Tuple[Optional[Path], str
         return chosen, "unavailable"
 
     version_parts: List[str] = []
-    yosys_bin = shutil.which("yosys")
-    if yosys_bin:
-        rc, out, err = run_capture([yosys_bin, "-V"], cwd=root)
+    sibling_yosys = chosen.parent / ("yosys.exe" if platform.system() == "Windows" else "yosys")
+    yosys_bin = str(sibling_yosys) if sibling_yosys.is_file() else shutil.which("yosys")
+    if yosys_bin and "yosys" in chosen.name.lower():
+        rc, out, _, _ = run_capture([yosys_bin, "-V"], cwd=root, timeout_s=15)
         if rc == 0 and out.strip():
             version_parts.append(out.strip().splitlines()[0])
-    rc, out, err = run_capture([str(chosen), "-c", "quit"], cwd=root)
-    banner = (out + "\n" + err).strip().splitlines()
-    if banner:
-        version_parts.append(banner[0])
-    return chosen, " | ".join(version_parts) if version_parts else str(chosen)
+
+    rc, out, err, _ = run_capture([str(chosen), "-c", "version; quit"], cwd=root, timeout_s=15)
+    for line in (out + "\n" + err).splitlines():
+        text = line.strip()
+        if not text:
+            continue
+        if text.startswith("========") or "ABC command line" in text:
+            continue
+        if "unknown command" in text.lower():
+            continue
+        version_parts.append(text)
+        break
+
+    return chosen, " | ".join(version_parts) if version_parts else chosen.name
 
 
 def detect_git_info(root: Path) -> Dict[str, object]:
-    rc_sha, sha, _ = run_capture(["git", "rev-parse", "HEAD"], cwd=root)
-    rc_br, br, _ = run_capture(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=root)
-    rc_st, st, _ = run_capture(["git", "status", "--porcelain"], cwd=root)
+    rc_sha, sha, _, _ = run_capture(["git", "rev-parse", "HEAD"], cwd=root, timeout_s=15)
+    rc_br, br, _, _ = run_capture(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=root, timeout_s=15)
+    rc_st, st, _, _ = run_capture(["git", "status", "--porcelain"], cwd=root, timeout_s=15)
     dirty_tracked = any(line and not line.startswith("??") for line in st.splitlines()) if rc_st == 0 else None
     return {
         "commit": sha.strip() if rc_sha == 0 else "unknown",
@@ -132,24 +197,36 @@ def detect_git_info(root: Path) -> Dict[str, object]:
     }
 
 
-def detect_toolchain(root: Path) -> str:
-    for tool in ("clang++", "g++", "cl"):
-        found = shutil.which(tool)
-        if not found:
-            continue
-        flag = "--version" if tool != "cl" else ""
-        cmd = [found, flag] if flag else [found]
-        rc, out, err = run_capture(cmd, cwd=root)
-        text = (out or err).strip().splitlines()
-        if text:
-            return text[0]
-    return "unknown"
+def detect_toolchain(root: Path, cmake_info: Dict[str, str]) -> Dict[str, str]:
+    compiler = cmake_info.get("CMAKE_CXX_COMPILER", "")
+    version = "unknown"
+    probe = compiler if compiler and Path(compiler).is_file() else None
+    if probe is None:
+        for tool in ("clang++", "g++", "cl"):
+            found = shutil.which(tool)
+            if found:
+                probe = found
+                break
+    if probe:
+        is_cl = Path(probe).name.lower() in ("cl", "cl.exe")
+        cmd = [probe] if is_cl else [probe, "--version"]
+        _, out, err, _ = run_capture(cmd, cwd=root, timeout_s=15)
+        lines = (out or err).strip().splitlines()
+        if lines:
+            version = lines[0]
+    return {
+        "compiler": compiler or (probe or "unknown"),
+        "compiler_version": version,
+        "build_type": cmake_info.get("CMAKE_BUILD_TYPE", "unknown"),
+        "generator": cmake_info.get("CMAKE_GENERATOR", "unknown"),
+        "cxx_flags_release": cmake_info.get("CMAKE_CXX_FLAGS_RELEASE", ""),
+    }
 
 
 def read_bench_stats(binary: Path, bench_path: Path, cwd: Path, env: Dict[str, str]) -> Dict[str, int]:
     script = f'read "{bench_path}"\nquit\n'
-    rc, out, err = run_capture([str(binary)], cwd=cwd, env=env, stdin_text=script)
-    if rc != 0:
+    rc, out, err, timed_out = run_capture([str(binary)], cwd=cwd, env=env, stdin_text=script, timeout_s=60)
+    if timed_out or rc != 0:
         raise RuntimeError(f"Failed to read {bench_path} via {binary}: {err.strip()}")
     stats: Dict[str, int] = {"pi": -1, "po": -1, "gates": -1, "wires": -1, "dff": 0}
     for line in out.splitlines():
@@ -303,13 +380,20 @@ def write_markdown_summary(
     manifest: Dict[str, object],
     summary_rows: List[Dict[str, object]],
 ) -> None:
+    tc = manifest["toolchain"]
     lines: List[str] = []
     lines.append(f"# SatRAR Benchmark Summary ({manifest['suite']})")
     lines.append("")
     lines.append("## Environment & Provenance")
-    lines.append(f"- **Host**: `{manifest['host_os']}` (`{manifest['host_arch']}`, `{manifest['host_name']}`, CPUs: `{manifest['cpu_count']}`)")
-    lines.append(f"- **Git**: `{manifest['git']['branch']}` @ `{manifest['git']['commit']}` (tracked dirty: `{manifest['git']['dirty_tracked']}`)")
-    lines.append(f"- **Toolchain**: `{manifest['toolchain']}`")
+    lines.append(
+        f"- **Host**: `{manifest['host_os']}` (`{manifest['host_arch']}`, `{manifest['host_name']}`, CPUs: `{manifest['cpu_count']}`)"
+    )
+    lines.append(
+        f"- **Git**: `{manifest['git']['branch']}` @ `{manifest['git']['commit']}` (tracked dirty: `{manifest['git']['dirty_tracked']}`)"
+    )
+    lines.append(
+        f"- **Toolchain**: `{tc['compiler_version']}` (`build_type={tc['build_type']}`, `generator={tc['generator']}`)"
+    )
     lines.append(f"- **ABC**: `{manifest['abc_path']}` (`{manifest['abc_version']}`)")
     lines.append(
         f"- **Input**: `{manifest['input_path']}` (SHA-256: `{manifest['input_sha256']}`, "
@@ -317,17 +401,25 @@ def write_markdown_summary(
     )
     lines.append(f"- **Seeds**: `{manifest['seeds']}` (executed sequentially on one host)")
     lines.append("")
+    lines.append(
+        "> **Timing note**: Phase timers overlap hierarchically and are **not** additive. "
+        "`search_s` includes `projection_s`, `setup_s`, `shallow_s`, `deep_s`, and hop-2 search; "
+        "`lookahead_s` includes hop-2 search plus speculative `revision_rebuild_s`; "
+        "`checkpoint_s = serialize_s + checkpoint_cec_s`; `cec_s = move_cec_s + checkpoint_cec_s`."
+    )
+    lines.append("")
     lines.append("## Per-Run Results")
     lines.append("")
     lines.append(
-        "| Run | Seed | Limit(s) | Wall(s) | Status | Gates | Saved | Moves | Queries | Queries/s | "
+        "| Run | Seed | Limit(s) | Wall(s) | Status | Gates | Saved | Moves | Zero Res/Com | Queries | Queries/s | "
         "Search(s) | Projection(s) | Lookahead(s) | Rebuild(s) | Serialize(s) | CEC(s) | Disk Verify |"
     )
-    lines.append("|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
+    lines.append("|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
     for r in summary_rows:
         lines.append(
             f"| {r['config']} | {r['seed']} | {r['limit_s']} | {r['wall_s']} | {r['status']} | "
-            f"{r['gates_before']} -> {r['gates_after']} | {r['saved']} | {r['commits']} | {r['queries']} | "
+            f"{r['gates_before']} -> {r['gates_after']} | {r['saved']} | {r['commits']} | "
+            f"{r['zero_gain_reserved']}/{r['zero_gain_committed']} | {r['queries']} | "
             f"{r['queries_per_s']} | {r['search_s']} | {r['projection_s']} | {r['lookahead_s']} | "
             f"{r['revision_rebuild_s']} | {r['serialize_s']} | {r['cec_s']} | {r['disk_verify']} |"
         )
@@ -336,10 +428,10 @@ def write_markdown_summary(
     lines.append("## Per-Configuration Aggregates")
     lines.append("")
     lines.append(
-        "| Config | Limit(s) | Runs | Mean Saved | Min/Max Saved | Mean Queries/s | "
+        "| Config | Limit(s) | Runs | Mean Saved | Min/Max Saved | Zero Res/Com | Mean Queries/s | "
         "Mean Search(s) | Mean Projection(s) | Mean Lookahead(s) | Mean CEC(s) | Mean Serialize(s) |"
     )
-    lines.append("|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|")
+    lines.append("|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|")
     grouped: Dict[str, List[Dict[str, object]]] = {}
     for r in summary_rows:
         grouped.setdefault(str(r["config"]), []).append(r)
@@ -351,9 +443,11 @@ def write_markdown_summary(
         look_vals = [float(x["lookahead_s"]) for x in group]
         cec_vals = [float(x["cec_s"]) for x in group]
         ser_vals = [float(x["serialize_s"]) for x in group]
+        z_res = sum(int(x["zero_gain_reserved"]) for x in group)
+        z_com = sum(int(x["zero_gain_committed"]) for x in group)
         lines.append(
             f"| {cfg_name} | {group[0]['limit_s']} | {len(group)} | {statistics.mean(saved_vals):.2f} | "
-            f"{min(saved_vals)} / {max(saved_vals)} | {statistics.mean(qps_vals):.2f} | "
+            f"{min(saved_vals)} / {max(saved_vals)} | {z_res}/{z_com} | {statistics.mean(qps_vals):.2f} | "
             f"{statistics.mean(search_vals):.2f} | {statistics.mean(proj_vals):.2f} | "
             f"{statistics.mean(look_vals):.2f} | {statistics.mean(cec_vals):.2f} | "
             f"{statistics.mean(ser_vals):.2f} |"
@@ -384,11 +478,30 @@ def main() -> int:
     parser.add_argument("--binary", default=None, help="Path to satrar_v2 executable.")
     parser.add_argument("--abc", default=None, help="Path to ABC executable (overrides SATRAR_ABC_EXE).")
     parser.add_argument("--outdir", default=None, help="Output directory for artifacts and summary TSVs.")
+    parser.add_argument(
+        "--hard-timeout-margin",
+        type=float,
+        default=120.0,
+        help="Extra seconds beyond --limit-seconds before runner kills a hung subprocess (default: 120).",
+    )
+    parser.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="Allow running on a dirty git working tree (still recorded in manifest).",
+    )
     args = parser.parse_args()
 
     root = repo_root()
+    git_info = detect_git_info(root)
+    if git_info["dirty_tracked"] and not args.allow_dirty and args.suite != "b01-dryrun":
+        print(
+            "Warning: tracked files have uncommitted edits; pass --allow-dirty or commit first for reproducible baselines.",
+            file=sys.stderr,
+        )
+
     binary = detect_binary(root, args.binary)
-    abc_path, abc_version = detect_abc(root, args.abc)
+    cmake_info = parse_cmake_cache(binary)
+    abc_path, abc_version = detect_abc(root, args.abc, cmake_info)
     seeds = [int(item.strip()) for item in args.seeds.split(",") if item.strip()]
     if not seeds:
         raise ValueError("At least one seed is required.")
@@ -427,12 +540,12 @@ def main() -> int:
         "host_arch": platform.machine(),
         "host_name": platform.node(),
         "cpu_count": os.cpu_count(),
-        "git": detect_git_info(root),
-        "toolchain": detect_toolchain(root),
-        "binary": str(binary),
+        "git": git_info,
+        "toolchain": detect_toolchain(root, cmake_info),
+        "binary": rel_or_abs(binary, root),
         "abc_path": str(abc_path) if abc_path else "unavailable",
         "abc_version": abc_version,
-        "input_path": str(input_path),
+        "input_path": rel_or_abs(input_path, root),
         "input_sha256": input_sha,
         "input_gates": input_stats["gates"],
         "input_dff": input_stats["dff"],
@@ -445,6 +558,7 @@ def main() -> int:
     checkpoint_rows: List[Dict[str, object]] = []
     step_cec_rows: List[Dict[str, object]] = []
     zero_gain_rows: List[Dict[str, object]] = []
+    failures: List[str] = []
 
     total_runs = len(configs) * len(seeds)
     run_index = 0
@@ -455,15 +569,23 @@ def main() -> int:
             bench_out = outdir / f"{run_id}.bench"
             log_out = outdir / f"{run_id}.log"
             cmd = build_command(binary, input_path, bench_out, cfg, seed)
-            manifest["runs"].append({"run_id": run_id, "config": cfg.name, "seed": seed, "command": cmd})
+            manifest["runs"].append(
+                {
+                    "run_id": run_id,
+                    "config": cfg.name,
+                    "seed": seed,
+                    "command": [rel_or_abs(Path(tok), root) if Path(tok).is_absolute() and str(root) in tok else tok for tok in cmd],
+                }
+            )
 
             print(
                 f"[{run_index}/{total_runs}] running {run_id} (limit={cfg.limit_seconds:g}s, "
                 f"zero_lookahead={cfg.zero_lookahead})...",
                 flush=True,
             )
+            hard_timeout = max(cfg.limit_seconds + args.hard_timeout_margin, 60.0)
             t0 = time.monotonic()
-            rc, stdout, stderr = run_capture(cmd, cwd=root, env=env)
+            rc, stdout, stderr, timed_out = run_capture(cmd, cwd=root, env=env, timeout_s=hard_timeout)
             wall_s = time.monotonic() - t0
             log_out.write_text(f"$ {' '.join(cmd)}\n\n--- STDOUT ---\n{stdout}\n--- STDERR ---\n{stderr}", encoding="utf-8")
 
@@ -524,25 +646,27 @@ def main() -> int:
                         }
                     )
 
+            has_summary = bool(opt_kv)
             gates_before = int(opt_kv.get("gates_before", str(input_stats["gates"])))
-            gates_after = int(opt_kv.get("gates_after", str(gates_before)))
-            saved = gates_before - gates_after
+            gates_after = int(opt_kv["gates_after"]) if "gates_after" in opt_kv else -1
+            saved = (gates_before - gates_after) if gates_after >= 0 else 0
             commits = int(opt_kv.get("commits", "0"))
             rounds = int(opt_kv.get("rounds", "0"))
             cec_pairs = int(opt_kv.get("cec_pairs", "0"))
-            status = opt_kv.get("status", f"ExitCode{rc}")
+            status = "RunnerTimeout" if timed_out else opt_kv.get("status", f"ExitCode{rc}")
 
             reloaded_gates = -1
             reloaded_dff = -1
             output_sha = ""
-            disk_verify = "missing"
-            if bench_out.is_file():
+            disk_verify = "timeout" if timed_out else "missing"
+            if not timed_out and bench_out.is_file():
                 output_sha = sha256_file(bench_out)
                 reloaded = read_bench_stats(binary, bench_out, root, env)
                 reloaded_gates = reloaded["gates"]
                 reloaded_dff = reloaded["dff"]
                 if (
                     rc == 0
+                    and has_summary
                     and reloaded_gates == gates_after
                     and reloaded_dff == input_stats["dff"]
                     and reloaded["pi"] == input_stats["pi"]
@@ -551,6 +675,11 @@ def main() -> int:
                     disk_verify = "ok"
                 else:
                     disk_verify = "mismatch"
+
+            if timed_out or rc != 0 or not has_summary or disk_verify != "ok" or step_cec_fail > 0 or status == "NoCertifiedResult":
+                failures.append(
+                    f"{run_id}: status={status} rc={rc} disk={disk_verify} step_cec_fail={step_cec_fail}"
+                )
 
             queries = int(profile_kv.get("queries", "0"))
             queries_per_s = queries / wall_s if wall_s > 0 else 0.0
@@ -616,7 +745,7 @@ def main() -> int:
                 "zero_gain_committed": profile_kv.get("zero_gain_committed", "0"),
                 "input_sha256": input_sha,
                 "output_sha256": output_sha,
-                "output_path": str(bench_out),
+                "output_path": rel_or_abs(bench_out, root),
             }
             summary_rows.append(row)
             print(
@@ -651,9 +780,14 @@ def main() -> int:
             [],
         )
 
-    (outdir / "run_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (outdir / "run_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     write_markdown_summary(outdir / "summary.md", manifest, summary_rows)
     print(f"Benchmark complete. Summary written to: {outdir / 'summary.tsv'}", flush=True)
+    if failures:
+        print("Benchmark validation failures detected:", file=sys.stderr)
+        for item in failures:
+            print(f"  - {item}", file=sys.stderr)
+        return 1
     return 0
 
 
