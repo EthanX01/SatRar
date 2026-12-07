@@ -32,6 +32,11 @@ void appendDelta(std::string& out, std::uint32_t value) {
 }
 
 std::string binaryAiger(const aig::Circuit& circuit) {
+    for (const auto& node : circuit.nodes()) {
+        if (node.isLogic() && !node.isAnd()) {
+            return binaryAiger(circuit.strashToAig());
+        }
+    }
     std::unordered_map<std::uint32_t, std::uint32_t> variables;
     const auto inputs = static_cast<std::uint32_t>(circuit.primaryInputIds().size());
     for (std::uint32_t index = 0; index < inputs; ++index) {
@@ -96,7 +101,7 @@ std::filesystem::path defaultAbc() {
 }
 
 bool runAbc(const std::filesystem::path& executable, const std::filesystem::path& directory,
-            std::uint32_t timeoutSeconds, int& exitCode) {
+            std::uint32_t timeoutMilliseconds, int& exitCode) {
 #ifdef _WIN32
     SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     const auto logPath = directory / "abc.log";
@@ -116,10 +121,10 @@ bool runAbc(const std::filesystem::path& executable, const std::filesystem::path
     CloseHandle(output);
     if (info.hStdInput != INVALID_HANDLE_VALUE) CloseHandle(info.hStdInput);
     if (!started) return false;
-    const auto waited = WaitForSingleObject(process.hProcess, timeoutSeconds * 1000u);
+    const auto waited = WaitForSingleObject(process.hProcess, timeoutMilliseconds);
     if (waited == WAIT_TIMEOUT) {
         TerminateProcess(process.hProcess, 1);
-        WaitForSingleObject(process.hProcess, 2000);
+        WaitForSingleObject(process.hProcess, 100);
         CloseHandle(process.hProcess);
         CloseHandle(process.hThread);
         exitCode = -1;
@@ -134,7 +139,7 @@ bool runAbc(const std::filesystem::path& executable, const std::filesystem::path
 #else
     (void)executable;
     (void)directory;
-    (void)timeoutSeconds;
+    (void)timeoutMilliseconds;
     exitCode = 1;
     return false;
 #endif
@@ -142,17 +147,23 @@ bool runAbc(const std::filesystem::path& executable, const std::filesystem::path
 
 enum class AbcAnswer { Equivalent, NotEquivalent, Undecided, Error };
 
-AbcAnswer readLog(const std::filesystem::path& log, std::vector<std::optional<bool>>& inputs) {
-    std::ifstream file(log);
-    std::string text;
-    std::string line;
+std::string trim(std::string text) {
+    while (!text.empty() && (text.back() == '\r' || std::isspace(static_cast<unsigned char>(text.back())))) {
+        text.pop_back();
+    }
+    std::size_t begin = 0;
+    while (begin < text.size() && std::isspace(static_cast<unsigned char>(text[begin]))) ++begin;
+    return text.substr(begin);
+}
+
+AbcAnswer classifyText(const std::string& text, std::vector<std::optional<bool>>& inputs) {
     int conclusions = 0;
     bool error = false;
     AbcAnswer answer = AbcAnswer::Undecided;
     const std::regex pattern("i(\\d+)\\s*=\\s*1'h([01])");
-    while (std::getline(file, line)) {
-        text += line;
-        text.push_back('\n');
+    std::istringstream lines(text);
+    std::string line;
+    while (std::getline(lines, line)) {
         std::string folded = line;
         for (char& ch : folded) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         if (folded.find("networks are not equivalent") != std::string::npos) {
@@ -180,6 +191,55 @@ AbcAnswer readLog(const std::filesystem::path& log, std::vector<std::optional<bo
     return answer;
 }
 
+EquivalenceResult finishPair(AbcAnswer answer, const std::vector<std::optional<bool>>& inputs,
+                             const aig::Circuit& leftCircuit, const aig::Circuit& rightCircuit) {
+    EquivalenceResult result;
+    switch (answer) {
+        case AbcAnswer::Equivalent:
+            result.verdict = EquivalenceVerdict::Equivalent;
+            result.message = "ABC equivalent";
+            return result;
+        case AbcAnswer::Undecided:
+            result.verdict = EquivalenceVerdict::Unknown;
+            result.message = "ABC undecided";
+            return result;
+        case AbcAnswer::Error:
+            result.verdict = EquivalenceVerdict::BackendError;
+            result.message = "ABC produced no usable result";
+            return result;
+        case AbcAnswer::NotEquivalent:
+            break;
+    }
+    result.counterexamplePi.assign(leftCircuit.primaryInputIds().size(), false);
+    for (std::size_t index = 0; index < inputs.size() && index < result.counterexamplePi.size(); ++index) {
+        if (inputs[index]) result.counterexamplePi[index] = *inputs[index];
+    }
+    const auto left = leftCircuit.evaluate(result.counterexamplePi);
+    const auto right = rightCircuit.evaluate(result.counterexamplePi);
+    for (std::size_t index = 0; index < left.size() && index < right.size(); ++index) {
+        if (left[index] == right[index]) continue;
+        result.verdict = EquivalenceVerdict::NotEquivalent;
+        result.counterexampleReplayOk = true;
+        result.differingOutput = index;
+        result.message = "ABC not equivalent";
+        return result;
+    }
+    result.verdict = EquivalenceVerdict::BackendError;
+    result.message = "abc_cex_mismatch";
+    return result;
+}
+
+bool parseMarker(const std::string& line, const char* prefix, std::size_t& id) {
+    if (line.compare(0, std::char_traits<char>::length(prefix), prefix) != 0) return false;
+    try {
+        std::size_t used = 0;
+        id = static_cast<std::size_t>(std::stoull(line.substr(std::char_traits<char>::length(prefix)), &used));
+        return used > 0 && used == line.size() - std::char_traits<char>::length(prefix);
+    } catch (...) {
+        return false;
+    }
+}
+
 }  // namespace
 
 const char* equivalenceVerdictName(EquivalenceVerdict verdict) noexcept {
@@ -201,87 +261,161 @@ EquivalenceChecker::EquivalenceChecker(std::filesystem::path abcExecutable) : ab
 bool EquivalenceChecker::available() const { return std::filesystem::is_regular_file(abc_); }
 
 EquivalenceResult EquivalenceChecker::check(const aig::Circuit& golden, const aig::Circuit& candidate,
-                                            std::optional<std::uint32_t> timeoutSeconds) const {
-    EquivalenceResult result;
-    const auto started = std::chrono::steady_clock::now();
-    const auto finish = [&] {
-        result.elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+                                            std::optional<std::uint32_t> timeoutSeconds,
+                                            std::optional<std::chrono::steady_clock::time_point> deadline) const {
+    const auto results = checkAll({{&golden, &candidate}}, timeoutSeconds, deadline);
+    if (results.empty()) {
+        EquivalenceResult result;
+        result.verdict = EquivalenceVerdict::Error;
+        result.message = "empty CEC batch";
         return result;
-    };
-    if (golden.primaryInputIds().size() != candidate.primaryInputIds().size() ||
-        golden.primaryOutputs().size() != candidate.primaryOutputs().size()) {
-        result.verdict = EquivalenceVerdict::InvalidInput;
-        result.message = "circuit interfaces differ";
-        return finish();
     }
+    return results.front();
+}
+
+std::vector<EquivalenceResult> EquivalenceChecker::checkAll(const std::vector<CircuitPair>& pairs,
+                                                            std::optional<std::uint32_t> timeoutSeconds,
+                                                            std::optional<std::chrono::steady_clock::time_point> deadline) const {
+    std::vector<EquivalenceResult> results(pairs.size());
+    if (pairs.empty()) return results;
+    std::vector<std::size_t> scheduled;
+    scheduled.reserve(pairs.size());
+    for (std::size_t index = 0; index < pairs.size(); ++index) {
+        const auto* left = pairs[index].left;
+        const auto* right = pairs[index].right;
+        if (left == nullptr || right == nullptr) {
+            results[index].verdict = EquivalenceVerdict::InvalidInput;
+            results[index].message = "missing circuit";
+            continue;
+        }
+        if (left->primaryInputIds().size() != right->primaryInputIds().size() ||
+            left->primaryOutputs().size() != right->primaryOutputs().size()) {
+            results[index].verdict = EquivalenceVerdict::InvalidInput;
+            results[index].message = "circuit interfaces differ";
+            continue;
+        }
+        scheduled.push_back(index);
+    }
+    if (scheduled.empty()) return results;
     if (!available()) {
-        result.verdict = EquivalenceVerdict::BackendError;
-        result.message = "ABC unavailable";
-        return finish();
+        for (const auto index : scheduled) {
+            results[index].verdict = EquivalenceVerdict::BackendError;
+            results[index].message = "ABC unavailable";
+        }
+        return results;
     }
+    const auto started = std::chrono::steady_clock::now();
+    const auto shareTime = [&] {
+        const auto elapsed =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() /
+            static_cast<double>(scheduled.size());
+        for (const auto index : scheduled) results[index].elapsedSeconds = elapsed;
+    };
+    const auto timeOut = [&] {
+        for (const auto index : scheduled) {
+            results[index].verdict = EquivalenceVerdict::Timeout;
+            results[index].message = "solver timeout";
+        }
+        shareTime();
+        return results;
+    };
+    if (deadline && std::chrono::steady_clock::now() >= *deadline) return timeOut();
     try {
         const sat::TempDirectory directory;
+        std::unordered_map<const aig::Circuit*, std::string> files;
+        std::size_t fileId = 0;
+        const auto fileFor = [&](const aig::Circuit* circuit) {
+            const auto found = files.find(circuit);
+            if (found != files.end()) return found->second;
+            const auto name = "n" + std::to_string(fileId++) + ".aig";
+            std::ofstream output(directory.path() / name, std::ios::binary);
+            output << binaryAiger(*circuit);
+            if (!output) throw std::runtime_error("cannot write ABC inputs");
+            files.emplace(circuit, name);
+            return name;
+        };
+        const auto seconds = std::max<std::uint32_t>(timeoutSeconds.value_or(30), 1);
         {
-            std::ofstream left(directory.path() / "left.aig", std::ios::binary);
-            std::ofstream right(directory.path() / "right.aig", std::ios::binary);
             std::ofstream script(directory.path() / "script.abc", std::ios::binary);
-            left << binaryAiger(golden);
-            right << binaryAiger(candidate);
-            const auto seconds = std::max<std::uint32_t>(timeoutSeconds.value_or(30), 1);
-            script << "&cec -T " << seconds << " left.aig right.aig\nquit\n";
-            if (!left || !right || !script) throw std::runtime_error("cannot write ABC inputs");
+            for (const auto index : scheduled) {
+                if (deadline && std::chrono::steady_clock::now() >= *deadline) return timeOut();
+                script << "echo SATRAR_BEGIN " << index << "\n&cec -T " << seconds << ' '
+                       << fileFor(pairs[index].left) << ' ' << fileFor(pairs[index].right) << "\necho SATRAR_END "
+                       << index << '\n';
+            }
+            script << "quit\n";
+            if (!script) throw std::runtime_error("cannot write ABC inputs");
         }
         int exitCode = 0;
-        const auto seconds = std::max<std::uint32_t>(timeoutSeconds.value_or(30), 1);
-        const auto finished = runAbc(abc_, directory.path(), seconds + 15, exitCode);
+        auto budgetMilliseconds = std::min<std::uint64_t>(
+            static_cast<std::uint64_t>(seconds) * scheduled.size() + 30, 36000) * 1000;
+        if (deadline) {
+            const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+                *deadline - std::chrono::steady_clock::now()).count();
+            if (remaining <= 0) return timeOut();
+            budgetMilliseconds = std::min(budgetMilliseconds, static_cast<std::uint64_t>(remaining));
+        }
+        const auto finished = runAbc(abc_, directory.path(), static_cast<std::uint32_t>(budgetMilliseconds), exitCode);
         if (!finished && exitCode == -1) {
-            result.verdict = EquivalenceVerdict::Timeout;
-            result.message = "solver timeout";
-            return finish();
+            return timeOut();
         }
         if (!finished) {
-            result.verdict = EquivalenceVerdict::BackendError;
-            result.message = "cannot start ABC";
-            return finish();
+            for (const auto index : scheduled) {
+                results[index].verdict = EquivalenceVerdict::BackendError;
+                results[index].message = "cannot start ABC";
+            }
+            shareTime();
+            return results;
         }
-        std::vector<std::optional<bool>> inputs;
-        switch (readLog(directory.path() / "abc.log", inputs)) {
-            case AbcAnswer::Equivalent:
-                result.verdict = EquivalenceVerdict::Equivalent;
-                result.message = "ABC equivalent";
-                return finish();
-            case AbcAnswer::Undecided:
-                result.verdict = EquivalenceVerdict::Unknown;
-                result.message = "ABC undecided";
-                return finish();
-            case AbcAnswer::Error:
-                result.verdict = EquivalenceVerdict::BackendError;
-                result.message = "ABC produced no usable result";
-                return finish();
-            case AbcAnswer::NotEquivalent:
-                break;
+        struct Block {
+            std::string text;
+            bool closed = false;
+        };
+        std::vector<Block> blocks(pairs.size());
+        std::optional<std::size_t> current;
+        std::ifstream log(directory.path() / "abc.log");
+        std::string line;
+        while (std::getline(log, line)) {
+            const auto text = trim(line);
+            std::size_t id = 0;
+            if (parseMarker(text, "SATRAR_BEGIN ", id) && id < blocks.size()) {
+                current = id;
+                blocks[id].text.clear();
+                blocks[id].closed = false;
+                continue;
+            }
+            if (parseMarker(text, "SATRAR_END ", id) && id < blocks.size()) {
+                if (current && *current == id) blocks[id].closed = true;
+                current.reset();
+                continue;
+            }
+            if (current && *current < blocks.size()) {
+                blocks[*current].text += text;
+                blocks[*current].text.push_back('\n');
+            }
         }
-        result.counterexamplePi.assign(golden.primaryInputIds().size(), false);
-        for (std::size_t index = 0; index < inputs.size() && index < result.counterexamplePi.size(); ++index) {
-            if (inputs[index]) result.counterexamplePi[index] = *inputs[index];
+        for (const auto index : scheduled) {
+            if (!blocks[index].closed) {
+                results[index].verdict = EquivalenceVerdict::BackendError;
+                results[index].message = "ABC produced no usable result";
+                continue;
+            }
+            std::vector<std::optional<bool>> inputs;
+            const auto answer = classifyText(blocks[index].text, inputs);
+            auto decided = finishPair(answer, inputs, *pairs[index].left, *pairs[index].right);
+            decided.elapsedSeconds = results[index].elapsedSeconds;
+            results[index] = std::move(decided);
         }
-        const auto left = golden.evaluate(result.counterexamplePi);
-        const auto right = candidate.evaluate(result.counterexamplePi);
-        for (std::size_t index = 0; index < left.size() && index < right.size(); ++index) {
-            if (left[index] == right[index]) continue;
-            result.verdict = EquivalenceVerdict::NotEquivalent;
-            result.counterexampleReplayOk = true;
-            result.differingOutput = index;
-            result.message = "ABC not equivalent";
-            return finish();
-        }
-        result.verdict = EquivalenceVerdict::BackendError;
-        result.message = "abc_cex_mismatch";
-        return finish();
+        shareTime();
+        return results;
     } catch (const std::exception& ex) {
-        result.verdict = EquivalenceVerdict::InvalidInput;
-        result.message = ex.what();
-        return finish();
+        for (const auto index : scheduled) {
+            if (results[index].verdict != EquivalenceVerdict::Error && !results[index].message.empty()) continue;
+            results[index].verdict = EquivalenceVerdict::InvalidInput;
+            results[index].message = ex.what();
+        }
+        shareTime();
+        return results;
     }
 }
 

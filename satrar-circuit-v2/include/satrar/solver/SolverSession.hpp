@@ -140,6 +140,7 @@ private:
     [[nodiscard]] bool enqueue(aig::Literal lit, ReasonKind kind, std::vector<aig::Literal> clause,
                                std::uint32_t clauseId);
     [[nodiscard]] bool propagateGate(std::uint32_t gate);
+    [[nodiscard]] bool propagateByRule(std::uint32_t gate);
     [[nodiscard]] bool enforceClause(std::uint32_t clause);
     [[nodiscard]] bool addClause(std::vector<aig::Literal> clause);
     void clearConflict() { conflict_ = {}; }

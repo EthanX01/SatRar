@@ -2,8 +2,10 @@
 #include "satrar/rar/Rewriter.hpp"
 
 #include "satrar/analysis/GraphAnalysis.hpp"
+#include "satrar/solver/GateRules.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <type_traits>
 #include <unordered_map>
 
@@ -48,7 +50,26 @@ aig::Circuit simplify(const aig::Circuit& circuit) {
 
     for (const auto id : circuit.topologicalOrder()) {
         const auto& node = circuit.nodes()[id];
-        if (!node.isAnd() || !live.count(id)) {
+        if (!node.isLogic() || !live.count(id)) {
+            continue;
+        }
+        if (!node.isAnd()) {
+            std::vector<Literal> resolved;
+            std::vector<std::optional<bool>> partial;
+            for (const Literal edge : node.inputLiterals()) {
+                const auto value = resolve(edge);
+                resolved.push_back(value);
+                partial.push_back(value.isConstant() ? std::optional<bool>{value.valueIfConstant()} : std::nullopt);
+            }
+            const auto folded = solver::propagateGate(node.gateKind(), partial, std::nullopt);
+            Literal mapped(0);
+            if (!folded.conflict && folded.pins.back()) {
+                mapped = Literal(*folded.pins.back() ? 1u : 0u);
+            } else {
+                result.addLogicGate(node.aagVar, node.gateKind(), resolved);
+                mapped = Literal::fromVariable(node.aagVar);
+            }
+            signals.emplace(node.aagVar, mapped);
             continue;
         }
         const auto x = resolve(node.andInputs().left);
@@ -84,7 +105,7 @@ aig::Circuit Rewriter::addAlternative(const aig::Circuit& circuit, const Alterna
         const auto dom = attachment.dominator;
         const auto& node = circuit.nodes().at(dom);
         const auto doms = analysis::GraphAnalysis(circuit).dominatorsForWire(attachment.target.wire);
-        if (!node.isAnd() || std::find(doms.begin(), doms.end(), dom) == doms.end()) {
+        if (!node.isLogic() || std::find(doms.begin(), doms.end(), dom) == doms.end()) {
             throw std::invalid_argument("attachment must be a target postdominator");
         }
         const auto safe = [&](Literal edge) {

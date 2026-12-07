@@ -51,11 +51,14 @@ Literal Circuit::driverLiteral(WireRef wire) const {
         throw std::out_of_range("invalid wire");
     }
     const Node& dst = nodes_[wire.destination];
-    if (!dst.isAnd()) {
-        throw std::logic_error("driver literal requested for non-AND pin");
+    if (!dst.isLogic()) {
+        throw std::logic_error("driver literal requested for a non-gate pin");
     }
-    const auto& in = dst.andInputs();
-    return wire.inputPin == 0 ? in.left : in.right;
+    const auto inputs = dst.inputLiterals();
+    if (wire.inputPin >= inputs.size()) {
+        throw std::out_of_range("gate pin is out of range");
+    }
+    return inputs[wire.inputPin];
 }
 
 NodeId Circuit::addConstantNode(bool value) {
@@ -128,6 +131,45 @@ NodeId Circuit::addAndGate(std::uint32_t aigVar, Literal left, Literal right) {
     return id;
 }
 
+NodeId Circuit::addLogicGate(std::uint32_t aigVar, GateKind kind, std::vector<Literal> inputs) {
+    const bool unary = kind == GateKind::Not || kind == GateKind::Buf;
+    const bool parity = kind == GateKind::Xor || kind == GateKind::Xnor;
+    if (inputs.empty() || inputs.size() > 255 || (unary && inputs.size() != 1) || (parity && inputs.size() < 2)) {
+        throwValidation("gate arity does not match its kind");
+    }
+    if (kind == GateKind::And && inputs.size() == 2) {
+        return addAndGate(aigVar, inputs[0], inputs[1]);
+    }
+    if (aigVar == 0) {
+        throwValidation("gate variable must be >= 1");
+    }
+    if (aigVarToNode_.count(aigVar) != 0) {
+        throwValidation("duplicate gate variable");
+    }
+    const NodeId id = static_cast<NodeId>(nodes_.size());
+    Node node;
+    node.kind = NodeKind::Logic;
+    node.aagVar = aigVar;
+    node.data = GateInputs{kind, inputs};
+    nodes_.push_back(std::move(node));
+    aigVarToNode_[aigVar] = id;
+    if (faninByNode_.size() < nodes_.size()) {
+        faninByNode_.resize(nodes_.size());
+        fanoutByNode_.resize(nodes_.size());
+    }
+    const auto stored = nodes_[id].inputLiterals();
+    faninByNode_[id].reserve(stored.size());
+    for (std::uint8_t pin = 0; pin < stored.size(); ++pin) {
+        const WireRef wire{id, pin};
+        faninByNode_[id].push_back(wire);
+        const NodeId driver = resolveDriverNode(stored[pin]);
+        if (driver != kInvalidNodeId) {
+            fanoutByNode_[driver].push_back(wire);
+        }
+    }
+    return id;
+}
+
 void Circuit::addPrimaryOutput(Literal lit, std::optional<std::string> symbol) {
     primaryOutputs_.push_back(lit);
     outputSymbols_.push_back(std::move(symbol));
@@ -143,6 +185,26 @@ void Circuit::setOutputSymbol(std::size_t index, std::string symbol) {
 
 void Circuit::setComment(std::string c) {
     comment_ = std::move(c);
+}
+
+void Circuit::setNodeSymbol(NodeId id, std::string symbol) {
+    nodes_.at(id).symbol = std::move(symbol);
+}
+
+void Circuit::setBenchBoundary(BenchBoundary boundary) {
+    flipFlops_ = boundary.flipFlops.size();
+    boundary_ = std::move(boundary);
+}
+
+void Circuit::copyInterfaceFrom(const Circuit& source) {
+    boundary_ = source.boundary_;
+    flipFlops_ = source.flipFlops_;
+    for (Node& node : nodes_) {
+        if (node.aagVar == 0 || node.symbol) continue;
+        const auto id = source.findNodeByAigVar(node.aagVar);
+        if (id == kInvalidNodeId || !source.nodes()[id].symbol) continue;
+        node.symbol = source.nodes()[id].symbol;
+    }
 }
 
 namespace {
@@ -162,13 +224,21 @@ Literal substituteVar(Literal use, std::uint32_t oldVar, Literal replacement) {
 void Circuit::substituteAigVar(std::uint32_t oldAigVar, Literal replacement, NodeId except) {
     for (NodeId id = 0; id < nodes_.size(); ++id) {
         Node& node = nodes_[id];
-        if (id == except || !node.isAnd()) {
+        if (id == except || !node.isLogic()) {
             continue;
         }
-        auto inputs = node.andInputs();
-        inputs.left = substituteVar(inputs.left, oldAigVar, replacement);
-        inputs.right = substituteVar(inputs.right, oldAigVar, replacement);
-        node.data = inputs;
+        if (node.isAnd()) {
+            auto inputs = node.andInputs();
+            inputs.left = substituteVar(inputs.left, oldAigVar, replacement);
+            inputs.right = substituteVar(inputs.right, oldAigVar, replacement);
+            node.data = inputs;
+        } else {
+            auto inputs = std::get<GateInputs>(node.data);
+            for (Literal& edge : inputs.inputs) {
+                edge = substituteVar(edge, oldAigVar, replacement);
+            }
+            node.data = std::move(inputs);
+        }
     }
     for (Literal& po : primaryOutputs_) {
         po = substituteVar(po, oldAigVar, replacement);
@@ -176,22 +246,33 @@ void Circuit::substituteAigVar(std::uint32_t oldAigVar, Literal replacement, Nod
     rebuildFaninFanout();
 }
 
-void Circuit::replaceAndFanin(NodeId andId, std::uint8_t pin, Literal lit) {
-    if (andId >= nodes_.size() || !nodes_[andId].isAnd()) {
-        throwValidation("replaceAndFanin: not an AND node");
+void Circuit::replaceFanin(NodeId gateId, std::uint8_t pin, Literal lit) {
+    if (gateId >= nodes_.size() || !nodes_[gateId].isLogic()) {
+        throwValidation("replaceFanin: not a gate");
     }
-    if (pin > 1) {
-        throwValidation("replaceAndFanin: pin must be 0 or 1");
-    }
-    AndInputs in = nodes_[andId].andInputs();
-    if (pin == 0) {
-        in.left = lit;
+    if (nodes_[gateId].isAnd()) {
+        if (pin > 1) {
+            throwValidation("replaceFanin: AND pin must be 0 or 1");
+        }
+        AndInputs in = nodes_[gateId].andInputs();
+        if (pin == 0) {
+            in.left = lit;
+        } else {
+            in.right = lit;
+        }
+        nodes_[gateId].data = in;
     } else {
-        in.right = lit;
+        auto inputs = std::get<GateInputs>(nodes_[gateId].data);
+        if (pin >= inputs.inputs.size()) {
+            throwValidation("replaceFanin: pin is out of range");
+        }
+        inputs.inputs[pin] = lit;
+        nodes_[gateId].data = std::move(inputs);
     }
-    nodes_[andId].data = in;
     rebuildFaninFanout();
 }
+
+void Circuit::replaceAndFanin(NodeId andId, std::uint8_t pin, Literal lit) { replaceFanin(andId, pin, lit); }
 
 void Circuit::rebuildFaninFanout() {
     faninByNode_.assign(nodes_.size(), {});
@@ -199,20 +280,18 @@ void Circuit::rebuildFaninFanout() {
 
     for (NodeId dst = 0; dst < nodes_.size(); ++dst) {
         const Node& node = nodes_[dst];
-        if (!node.isAnd()) {
+        if (!node.isLogic()) {
             continue;
         }
-        const auto& in = node.andInputs();
-        const NodeId leftDrv = resolveDriverNode(in.left);
-        const NodeId rightDrv = resolveDriverNode(in.right);
-        WireRef w0{dst, 0};
-        WireRef w1{dst, 1};
-        faninByNode_[dst] = {w0, w1};
-        if (leftDrv != kInvalidNodeId) {
-            fanoutByNode_[leftDrv].push_back(w0);
-        }
-        if (rightDrv != kInvalidNodeId) {
-            fanoutByNode_[rightDrv].push_back(w1);
+        const auto inputs = node.inputLiterals();
+        faninByNode_[dst].reserve(inputs.size());
+        for (std::uint8_t pin = 0; pin < inputs.size(); ++pin) {
+            const WireRef wire{dst, pin};
+            faninByNode_[dst].push_back(wire);
+            const NodeId driver = resolveDriverNode(inputs[pin]);
+            if (driver != kInvalidNodeId) {
+                fanoutByNode_[driver].push_back(wire);
+            }
         }
     }
 }
@@ -227,23 +306,19 @@ void Circuit::validate() const {
         }
     }
     for (const Node& node : nodes_) {
-        if (!node.isAnd()) {
+        if (!node.isLogic()) {
             continue;
         }
-        const auto& in = node.andInputs();
-        auto checkFanin = [this](Literal lit) {
-            if (lit.isConstant()) {
-                return;
+        for (const Literal edge : node.inputLiterals()) {
+            if (edge.isConstant()) {
+                continue;
             }
-            const std::uint32_t v = lit.variable();
-            if (findNodeByAigVar(v) == kInvalidNodeId) {
+            if (findNodeByAigVar(edge.variable()) == kInvalidNodeId) {
                 std::ostringstream os;
-                os << "undefined fanin variable " << v;
+                os << "undefined fanin variable " << edge.variable();
                 throwValidation(os.str());
             }
-        };
-        checkFanin(in.left);
-        checkFanin(in.right);
+        }
     }
 
     for (const auto output : primaryOutputs_) {
@@ -261,7 +336,7 @@ std::vector<NodeId> Circuit::topologicalOrder() const {
     std::vector<std::size_t> indeg(nodes_.size(), 0);
     std::vector<std::vector<NodeId>> adj(nodes_.size());
     for (NodeId dst = 0; dst < nodes_.size(); ++dst) {
-        if (!nodes_[dst].isAnd()) {
+        if (!nodes_[dst].isLogic()) {
             continue;
         }
         for (const WireRef& w : faninByNode_[dst]) {
@@ -333,13 +408,15 @@ std::vector<bool> Circuit::evaluate(const std::vector<bool>& primaryInputValues)
 
     for (const NodeId id : order) {
         const Node& n = nodes_[id];
-        if (!n.isAnd()) {
+        if (!n.isLogic()) {
             continue;
         }
-        const auto& in = n.andInputs();
-        const bool l = literalValue(in.left, signal);
-        const bool r = literalValue(in.right, signal);
-        signal[n.aagVar] = l && r;
+        std::vector<bool> bits;
+        bits.reserve(n.inputLiterals().size());
+        for (const Literal edge : n.inputLiterals()) {
+            bits.push_back(literalValue(edge, signal));
+        }
+        signal[n.aagVar] = evaluateGate(n.gateKind(), bits);
     }
 
     std::vector<bool> outputs;
@@ -358,13 +435,19 @@ CircuitStats Circuit::stats() const {
     for (const Node& n : nodes_) {
         if (n.isAnd()) {
             ++s.andGates;
+        } else if (n.isLogic()) {
+            ++s.logicGates;
+        }
+        if (n.isLogic()) {
+            ++s.gatesByKind[static_cast<std::size_t>(n.gateKind())];
         }
         s.maxAigVar = std::max(s.maxAigVar, n.aagVar);
     }
+    s.flipFlops = flipFlops_;
     s.wires = 0;
     for (const Node& n : nodes_) {
-        if (n.isAnd()) {
-            s.wires += 2;
+        if (n.isLogic()) {
+            s.wires += n.inputLiterals().size();
         }
     }
     return s;
@@ -380,8 +463,126 @@ Circuit Circuit::clone() const {
     c.constFalseId_ = constFalseId_;
     c.constTrueId_ = constTrueId_;
     c.comment_ = comment_;
+    c.flipFlops_ = flipFlops_;
+    c.boundary_ = boundary_;
     c.rebuildFaninFanout();
     return c;
+}
+
+Circuit Circuit::strashToAig() const {
+    bool onlyAnd = true;
+    for (const Node& node : nodes_) {
+        if (node.isLogic() && !node.isAnd()) {
+            onlyAnd = false;
+            break;
+        }
+    }
+    if (onlyAnd) {
+        return clone();
+    }
+    Circuit result;
+    result.addConstantNode(false);
+    result.addConstantNode(true);
+    std::unordered_map<std::uint32_t, Literal> mapped;
+    std::uint32_t next = 0;
+    for (const NodeId id : primaryInputIds_) {
+        const auto& pi = nodes_[id];
+        result.addPrimaryInput(pi.aagVar, pi.symbol);
+        mapped.emplace(pi.aagVar, Literal::fromVariable(pi.aagVar));
+        next = std::max(next, pi.aagVar);
+    }
+    const auto mapLit = [&](Literal edge) {
+        if (edge.isConstant()) {
+            return edge;
+        }
+        const auto found = mapped.find(edge.variable());
+        if (found == mapped.end()) {
+            throw std::logic_error("strash uses a gate before it is defined");
+        }
+        return edge.inverted() ? ~found->second : found->second;
+    };
+    const auto addAnd = [&](Literal left, Literal right) {
+        if (left == Literal(0) || right == Literal(0) || left == ~right) {
+            return Literal(0);
+        }
+        if (left == Literal(1) || left == right) {
+            return right;
+        }
+        if (right == Literal(1)) {
+            return left;
+        }
+        result.addAndGate(++next, left, right);
+        return Literal::fromVariable(next);
+    };
+    const auto addAndN = [&](const std::vector<Literal>& inputs) {
+        Literal acc = Literal(1);
+        for (const Literal edge : inputs) {
+            acc = addAnd(acc, edge);
+        }
+        return acc;
+    };
+    const auto addXor = [&](Literal left, Literal right) {
+        const Literal p = addAnd(left, ~right);
+        const Literal q = addAnd(~left, right);
+        return ~addAnd(~p, ~q);
+    };
+    for (const NodeId id : topologicalOrder()) {
+        const Node& node = nodes_[id];
+        if (!node.isLogic()) {
+            continue;
+        }
+        std::vector<Literal> inputs;
+        for (const Literal edge : node.inputLiterals()) {
+            inputs.push_back(mapLit(edge));
+        }
+        Literal value(0);
+        switch (node.gateKind()) {
+            case GateKind::And: value = addAndN(inputs); break;
+            case GateKind::Nand: value = ~addAndN(inputs); break;
+            case GateKind::Or: {
+                std::vector<Literal> inverted;
+                for (const Literal edge : inputs) {
+                    inverted.push_back(~edge);
+                }
+                value = ~addAndN(inverted);
+                break;
+            }
+            case GateKind::Nor: {
+                std::vector<Literal> inverted;
+                for (const Literal edge : inputs) {
+                    inverted.push_back(~edge);
+                }
+                value = addAndN(inverted);
+                break;
+            }
+            case GateKind::Xor: {
+                value = inputs.at(0);
+                for (std::size_t i = 1; i < inputs.size(); ++i) {
+                    value = addXor(value, inputs[i]);
+                }
+                break;
+            }
+            case GateKind::Xnor: {
+                value = inputs.at(0);
+                for (std::size_t i = 1; i < inputs.size(); ++i) {
+                    value = addXor(value, inputs[i]);
+                }
+                value = ~value;
+                break;
+            }
+            case GateKind::Not: value = ~inputs.at(0); break;
+            case GateKind::Buf: value = inputs.at(0); break;
+        }
+        mapped.emplace(node.aagVar, value);
+    }
+    for (std::size_t i = 0; i < primaryOutputs_.size(); ++i) {
+        result.addPrimaryOutput(mapLit(primaryOutputs_[i]), outputSymbols_[i]);
+    }
+    if (comment_) {
+        result.setComment(*comment_);
+    }
+    result.validate();
+    return result;
 }
 
 }  // namespace satrar::aig

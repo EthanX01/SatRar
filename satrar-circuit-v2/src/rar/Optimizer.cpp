@@ -1,0 +1,884 @@
+#include "satrar/rar/Optimizer.hpp"
+
+#include "satrar/aig/BenchParser.hpp"
+#include "satrar/aig/BenchWriter.hpp"
+#include "satrar/rar/EquivalenceChecker.hpp"
+#include "satrar/rar/NativeRewrite.hpp"
+#include "satrar/rar/SatRarEngine.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <deque>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <random>
+#include <set>
+#include <stdexcept>
+#include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+
+namespace satrar::rar {
+namespace {
+
+using Clock = std::chrono::steady_clock;
+using PinKey = std::uint64_t;
+
+double elapsed(Clock::time_point start) {
+    return std::chrono::duration<double>(Clock::now() - start).count();
+}
+
+Clock::duration seconds(double value) {
+    return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(value));
+}
+
+PinKey pinKey(std::uint32_t var, std::uint8_t pin) {
+    return (static_cast<PinKey>(var) << 8) | pin;
+}
+
+struct Revision {
+    analysis::FaultContext context;
+    NativeRewriteIndex index;
+    SatRarEngine engine;
+
+    Revision(aig::Circuit circuit, bool cacheDominatorProjections)
+        : context(std::move(circuit), cacheDominatorProjections), index(context.circuit()), engine(context) {}
+    [[nodiscard]] const aig::Circuit& circuit() const { return context.circuit(); }
+};
+
+/// Persistent structural and exploration queues. Priorities are updated only near a rewrite.
+class PinQueue {
+public:
+    PinQueue(const Revision& revision, std::uint32_t seed) {
+        std::vector<PinKey> keys;
+        const auto& nodes = revision.circuit().nodes();
+        for (aig::NodeId id = 0; id < nodes.size(); ++id) {
+            if (!nodes[id].isLogic() || !revision.index.live(id)) continue;
+            const auto inputs = nodes[id].inputLiterals();
+            for (std::size_t i = 0; i < inputs.size(); ++i) {
+                const auto key = pinKey(nodes[id].aagVar, static_cast<std::uint8_t>(i));
+                offer(revision, key, 1);
+                if (assigned_.count(key) != 0) keys.push_back(key);
+            }
+        }
+        std::mt19937 random(seed);
+        std::shuffle(keys.begin(), keys.end(), random);
+        exploration_.assign(keys.begin(), keys.end());
+    }
+
+    [[nodiscard]] std::vector<PinKey> take(std::size_t count) {
+        std::vector<PinKey> result;
+        const auto rankedCount = std::max<std::size_t>(1, count * 7 / 10);
+        for (std::size_t i = 0; i < rankedCount && i < count && !ranked_.empty(); ++i) {
+            takePin(ranked_.begin()->key, result);
+        }
+        while (result.size() < count && !exploration_.empty()) {
+            const auto key = exploration_.front();
+            exploration_.pop_front();
+            if (assigned_.count(key) != 0) takePin(key, result);
+        }
+        while (result.size() < count && !ranked_.empty()) takePin(ranked_.begin()->key, result);
+        return result;
+    }
+
+    void refresh(const Revision& previous, const Revision& next, const std::vector<std::uint32_t>& touched) {
+        const auto& before = previous.circuit();
+        const auto& after = next.circuit();
+        std::unordered_set<std::uint32_t> receivers(touched.begin(), touched.end());
+        for (const auto var : touched) {
+            for (const auto* circuit : {&before, &after}) {
+                const auto id = circuit->findNodeByAigVar(var);
+                if (id == aig::kInvalidNodeId) continue;
+                for (const auto wire : circuit->fanoutWires(id)) {
+                    receivers.insert(circuit->nodes()[wire.destination].aagVar);
+                }
+            }
+        }
+        std::vector<std::uint32_t> ordered(receivers.begin(), receivers.end());
+        std::sort(ordered.begin(), ordered.end());
+        for (const auto var : ordered) {
+            const auto oldId = before.findNodeByAigVar(var);
+            if (oldId != aig::kInvalidNodeId && before.nodes()[oldId].isLogic()) {
+                const auto pins = before.nodes()[oldId].inputLiterals().size();
+                for (std::size_t pin = 0; pin < pins; ++pin) erase(pinKey(var, static_cast<std::uint8_t>(pin)));
+            }
+            const auto id = after.findNodeByAigVar(var);
+            if (id == aig::kInvalidNodeId || !after.nodes()[id].isLogic() || !next.index.live(id)) continue;
+            const auto pins = after.nodes()[id].inputLiterals().size();
+            for (std::size_t pin = 0; pin < pins; ++pin) {
+                const auto key = pinKey(var, static_cast<std::uint8_t>(pin));
+                offer(next, key, 0);
+            }
+        }
+    }
+
+    void retry(const Revision& revision, PinKey key) {
+        offer(revision, key, 1);
+        if (assigned_.count(key) != 0) exploration_.push_back(key);
+    }
+
+    [[nodiscard]] std::vector<PinKey> sample(std::size_t count) const {
+        std::vector<PinKey> result;
+        for (const auto key : exploration_) {
+            if (result.size() == count) break;
+            if (assigned_.count(key) != 0) result.push_back(key);
+        }
+        for (const auto& pin : ranked_) {
+            if (result.size() == count) break;
+            result.push_back(pin.key);
+        }
+        return result;
+    }
+
+private:
+    struct Priority {
+        int dirty;
+        int refs;
+        PinKey key;
+
+        bool operator<(const Priority& other) const {
+            if (dirty != other.dirty) return dirty < other.dirty;
+            if (refs != other.refs) return refs < other.refs;
+            return key < other.key;
+        }
+    };
+
+    void offer(const Revision& revision, PinKey key, int dirty) {
+        const auto& circuit = revision.circuit();
+        const auto receiver = circuit.findNodeByAigVar(static_cast<std::uint32_t>(key >> 8));
+        if (receiver == aig::kInvalidNodeId || !circuit.nodes()[receiver].isLogic() || !revision.index.live(receiver)) return;
+        const auto inputs = circuit.nodes()[receiver].inputLiterals();
+        const auto pin = static_cast<std::uint8_t>(key);
+        if (pin >= inputs.size() || inputs[pin].isConstant()) return;
+        const auto driver = circuit.findNodeByAigVar(inputs[pin].variable());
+        const auto refs = circuit.nodes()[driver].isLogic() ? revision.index.references(driver) : 100000;
+        const Priority priority{dirty, refs, key};
+        if (assigned_.emplace(key, priority).second) ranked_.insert(priority);
+    }
+
+    void erase(PinKey key) {
+        const auto found = assigned_.find(key);
+        if (found == assigned_.end()) return;
+        ranked_.erase(found->second);
+        assigned_.erase(found);
+    }
+
+    void takePin(PinKey key, std::vector<PinKey>& result) {
+        result.push_back(key);
+        erase(key);
+    }
+
+    std::set<Priority> ranked_;
+    std::unordered_map<PinKey, Priority> assigned_;
+    std::deque<PinKey> exploration_;
+};
+
+struct Move {
+    Alternative alternative;
+    int gain;
+    std::string key;
+    std::size_t newlySingleUse;
+    const char* stage;
+};
+
+const Attachment& attachment(const Alternative& alternative) {
+    return std::visit([](const auto& candidate) -> const Attachment& { return candidate.attachment; }, alternative);
+}
+
+const char* alternativeKind(const Alternative& alternative) {
+    return std::holds_alternative<WireAlternative>(alternative) ? "wire" : "gate";
+}
+
+bool keepAlternative(const Alternative& alternative, OptimizeOptions::Alternatives kind) {
+    return kind == OptimizeOptions::Alternatives::Both ||
+           (kind == OptimizeOptions::Alternatives::Wire) == std::holds_alternative<WireAlternative>(alternative);
+}
+
+SatRarOptions searchOptions(const OptimizeOptions& options, Clock::time_point deadline) {
+    SatRarOptions search;
+    search.mode = options.alternatives == OptimizeOptions::Alternatives::Wire ? SatRarMode::SrarWire
+                                                                              : SatRarMode::SrarGate;
+    search.maxTrials = options.maxTrials;
+    search.cancelled = [deadline] { return Clock::now() >= deadline; };
+    return search;
+}
+
+std::string sources(const Revision& revision, const Alternative& alternative) {
+    std::string names;
+    const auto append = [&](aig::Literal edge) {
+        if (!names.empty()) names += ',';
+        if (edge.isConstant()) {
+            names += edge.valueIfConstant() ? "1" : "0";
+            return;
+        }
+        if (edge.inverted()) names += '~';
+        names += revision.index.name(revision.circuit().findNodeByAigVar(edge.variable()));
+    };
+    std::visit([&](const auto& candidate) {
+        if constexpr (std::is_same_v<std::decay_t<decltype(candidate)>, WireAlternative>) {
+            append(candidate.source);
+        } else {
+            for (const auto operand : candidate.conjunction) append(operand);
+            for (const auto operand : candidate.disjunction) append(operand);
+        }
+    }, alternative);
+    return names;
+}
+
+std::string join(const std::vector<std::string>& values) {
+    std::string result;
+    for (const auto& value : values) {
+        if (!result.empty()) result += ',';
+        result += value;
+    }
+    return result;
+}
+
+struct Metrics {
+    struct Outcome {
+        std::size_t attempts = 0;
+        std::size_t wins = 0;
+        double gain = 0;
+        double seconds = 0;
+    };
+    struct Tier {
+        std::array<Outcome, 4> outcomes;
+        std::size_t opportunities = 0;
+        std::size_t promoted = 0;
+        std::size_t improved = 0;
+        double querySeconds = 0;
+        double deepSeconds = 0;
+    };
+    std::array<Tier, 2> tiers;
+    std::ostream* tierLog = nullptr;
+    std::size_t queries = 0;
+    std::size_t wire = 0;
+    std::size_t gate = 0;
+    double search = 0;
+    double preview = 0;
+    double cec = 0;
+    double scheduling = 0;
+    double projection = 0;
+    std::size_t projectionBuilds = 0;
+    std::size_t projectionCacheHits = 0;
+    double setup = 0;
+    double shallow = 0;
+    std::size_t shallowTrials = 0;
+    std::size_t deepTrials = 0;
+    std::size_t deepRoots = 0;
+    std::size_t shallowCutoffs = 0;
+    std::size_t zeroGainReserved = 0;
+    std::size_t zeroGainCommitted = 0;
+};
+
+struct SearchResult {
+    std::vector<Move> moves;
+    std::size_t consumed = 0;
+};
+
+int releaseHint(const Revision& revision, aig::Literal driver) {
+    const auto& circuit = revision.circuit();
+    std::vector<aig::Literal> pending{driver};
+    std::unordered_set<aig::NodeId> seen;
+    while (!pending.empty() && seen.size() < 6) {
+        const auto edge = pending.back();
+        pending.pop_back();
+        if (edge.isConstant()) continue;
+        const auto id = circuit.findNodeByAigVar(edge.variable());
+        if (circuit.nodes()[id].isLogic() && revision.index.references(id) == 1 && seen.insert(id).second) {
+            for (const auto input : circuit.nodes()[id].inputLiterals()) pending.push_back(input);
+        }
+    }
+    return static_cast<int>(seen.size());
+}
+
+SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, const OptimizeOptions& options,
+                        Clock::time_point deadline, std::size_t round, int hop,
+                        const std::string& parentKey, Metrics& metrics, std::ostream& candidates) {
+    SearchResult result;
+    const bool tiered = options.gateSearch != OptimizeOptions::GateSearch::Full &&
+                        options.alternatives != OptimizeOptions::Alternatives::Wire;
+    const bool shallowOnly = tiered && options.gateSearch == OptimizeOptions::GateSearch::ShallowOnly;
+    const bool rankAlternatives = tiered || options.rankAlternatives;
+    const bool scoreZeroGain = hop == 1 && options.policy == OptimizeOptions::Policy::Lookahead2 &&
+                               options.reserveZeroGainLookahead;
+    auto& tier = metrics.tiers.at(static_cast<std::size_t>(hop - 1));
+    int bestInBatch = 0;
+    for (const auto key : pins) {
+        if (Clock::now() >= deadline) break;
+        ++result.consumed;
+        const auto id = revision.circuit().findNodeByAigVar(static_cast<std::uint32_t>(key >> 8));
+        const auto pin = static_cast<std::uint8_t>(key);
+        if (id == aig::kInvalidNodeId || !revision.circuit().nodes()[id].isLogic() || !revision.index.live(id)) continue;
+        const auto inputs = revision.circuit().nodes()[id].inputLiterals();
+        if (pin >= inputs.size() || inputs[pin].isConstant()) continue;
+        const auto hint = tiered ? releaseHint(revision, inputs[pin]) : 0;
+        for (const auto stuck : {analysis::StuckAt::Zero, analysis::StuckAt::One}) {
+            if (Clock::now() >= deadline) break;
+            const auto queryDeadline = std::min(deadline, Clock::now() + seconds(0.35));
+            const analysis::PinFault fault{{id, pin}, stuck};
+            struct Preview {
+                int gain;
+                std::string removed;
+                std::size_t newlySingleUse;
+            };
+            std::unordered_map<std::string, Preview> cachedPreviews;
+            const auto preview = [&](const Alternative& alternative, const std::string& keyText) -> const Preview& {
+                const auto cached = cachedPreviews.find(keyText);
+                if (cached != cachedPreviews.end()) return cached->second;
+                const auto began = Clock::now();
+                NativeRewrite patch(revision.index);
+                patch.add(alternative);
+                patch.remove(fault);
+                const auto gain = revision.index.gateCount() - patch.gateCount();
+                const auto newlySingleUse = scoreZeroGain && gain == 0 ? patch.newlySingleUseGates() : 0;
+                auto inserted = cachedPreviews.emplace(keyText, Preview{gain, join(patch.removedGates()), newlySingleUse});
+                metrics.preview += elapsed(began);
+                return inserted.first->second;
+            };
+            auto search = searchOptions(options, queryDeadline);
+            const auto start = Clock::now();
+            const auto priorPreview = metrics.preview;
+            const auto opportunitiesBefore = tier.opportunities;
+            revision.engine.setPinTarget(fault);
+            const auto found = [&]() -> std::vector<Alternative> {
+                if (tiered) search.tieredGateSearch.emplace();
+                if (!tiered || shallowOnly) {
+                    revision.engine.setOptions(std::move(search));
+                    return revision.engine.run();
+                }
+                const auto outcome = [&](const GateSearchOpportunity& item) -> Metrics::Outcome& {
+                    return tier.outcomes[std::size_t(item.signaledRoots != 0) * 2 + std::size_t(hint >= 2)];
+                };
+                const auto rateFor = [&](const GateSearchOpportunity& item) {
+                    const auto& bucket = outcome(item);
+                    const double probability = (static_cast<double>(bucket.wins) + 0.5) /
+                                               (static_cast<double>(bucket.attempts) + 2.0);
+                    const double meanGain = (bucket.gain + 1.0) / (static_cast<double>(bucket.wins) + 1.0);
+                    const double meanSeconds = (bucket.seconds + 0.008) /
+                                               (static_cast<double>(bucket.attempts) + 1.0);
+                    return probability * meanGain / std::max(0.001, meanSeconds);
+                };
+                const auto writeTier = [&](const GateSearchOpportunity& item, double rate, std::size_t roots,
+                                           int marginalGain, double cost, const char* result) {
+                    *metrics.tierLog << round << '\t' << hop << '\t' << parentKey << '\t'
+                                     << revision.index.name(id) << '\t' << int(pin) << "\tsa" << int(stuck) << '\t'
+                                     << revision.index.name(item.attachment) << '\t' << hint << '\t' << item.roots
+                                     << '\t' << item.signaledRoots << '\t' << item.shallowGain << '\t'
+                                     << bestInBatch << '\t' << rate << '\t' << roots << '\t' << marginalGain << '\t'
+                                     << cost << '\t' << result << '\n';
+                };
+                std::size_t requestedRoots = 0;
+                double decisionRate = 0;
+                auto& stages = *search.tieredGateSearch;
+                stages.gain = [&](const Alternative& alternative) {
+                    if (!keepAlternative(alternative, options.alternatives)) return 0;
+                    return preview(alternative, canonicalKey(revision.circuit(), alternative)).gain;
+                };
+                stages.promote = [&](const GateSearchOpportunity& item) {
+                    ++tier.opportunities;
+                    decisionRate = rateFor(item);
+                    const bool explore = outcome(item).attempts < 2 ||
+                                         (tier.opportunities + options.seed) % 10 == 0;
+                    const double availableShare = 0.25 * (tier.querySeconds + elapsed(start)) + 0.004;
+                    const bool behind = item.shallowGain + std::max(1, hint) < bestInBatch;
+                    const bool budget = tier.deepSeconds < availableShare;
+                    const bool promising = decisionRate >= (behind ? 24.0 : 12.0);
+                    if (!budget || (!explore && !promising)) {
+                        writeTier(item, decisionRate, 0, 0, 0, budget ? "SkipRate" : "SkipBudget");
+                        return std::size_t{0};
+                    }
+                    requestedRoots = std::min(item.roots, decisionRate >= 30.0 && item.signaledRoots != 0
+                                                             ? std::size_t{2} : std::size_t{1});
+                    return requestedRoots;
+                };
+                stages.observe = [&](const GateSearchOpportunity& item, int gain, double cost, bool cutoff) {
+                    const int marginal = std::max(0, item.shallowGain + gain - std::max(item.shallowGain, bestInBatch));
+                    auto& bucket = outcome(item);
+                    ++bucket.attempts;
+                    bucket.wins += marginal > 0;
+                    bucket.gain += marginal;
+                    bucket.seconds += cost;
+                    ++tier.promoted;
+                    tier.improved += marginal > 0;
+                    tier.deepSeconds += cost;
+                    writeTier(item, decisionRate, requestedRoots, marginal, cost, cutoff ? "Capped" : "Probed");
+                };
+                // These callbacks borrow query-local state, so the engine consumes them synchronously.
+                revision.engine.setOptions(std::move(search));
+                auto alternatives = revision.engine.run();
+                revision.engine.setOptions({});
+                return alternatives;
+            }();
+            const auto duration = elapsed(start);
+            metrics.search += std::max(0.0, duration - (metrics.preview - priorPreview));
+            if (tiered) tier.querySeconds += duration;
+            const auto& stats = revision.engine.statistics();
+            metrics.projection += stats.profileProjection;
+            metrics.projectionBuilds += revision.context.profile().projections;
+            metrics.projectionCacheHits += revision.context.profile().projectionCacheHits;
+            metrics.setup += stats.profileSetup;
+            metrics.shallow += stats.profileShallow;
+            metrics.shallowTrials += stats.shallowTrials;
+            metrics.deepTrials += stats.deepTrials;
+            metrics.deepRoots += stats.promotedRoots;
+            metrics.shallowCutoffs += stats.shallowCutoffs;
+            ++metrics.queries;
+            const auto row = [&] {
+                candidates << round << '\t' << hop << '\t' << parentKey << '\t' << revision.index.name(id) << '\t'
+                           << int(pin) << "\tsa" << int(stuck) << '\t';
+            };
+            std::size_t wireKept = 0;
+            std::size_t gateKept = 0;
+            struct Scored {
+                const Alternative* move;
+                std::string key;
+                const Preview* estimate;
+                const char* stage;
+            };
+            std::vector<Scored> scored;
+            for (std::size_t i = 0; i < found.size(); ++i) {
+                const auto& alternative = found[i];
+                if (!keepAlternative(alternative, options.alternatives)) continue;
+                const bool wire = std::holds_alternative<WireAlternative>(alternative);
+                auto& kept = wire ? wireKept : gateKept;
+                if (!rankAlternatives && kept >= options.maxAlternatives) continue;
+                if (Clock::now() >= deadline) break;
+                auto keyText = canonicalKey(revision.circuit(), alternative);
+                const auto& estimate = preview(alternative, keyText);
+                const bool deep = std::binary_search(stats.deepAlternativeIndices.begin(), stats.deepAlternativeIndices.end(), i);
+                const auto* stage = deep ? "deep" : tiered ? "shallow" : "full";
+                scored.push_back({&alternative, std::move(keyText), &estimate, stage});
+                ++kept;
+            }
+            if (rankAlternatives) {
+                std::sort(scored.begin(), scored.end(), [](const Scored& a, const Scored& b) {
+                    if (a.estimate->gain != b.estimate->gain) return a.estimate->gain > b.estimate->gain;
+                    return a.key < b.key;
+                });
+            }
+            wireKept = 0;
+            gateKept = 0;
+            for (const auto& score : scored) {
+                const auto& alternative = *score.move;
+                const bool wire = std::holds_alternative<WireAlternative>(alternative);
+                auto& kept = wire ? wireKept : gateKept;
+                if (kept >= options.maxAlternatives) continue;
+                const auto gain = score.estimate->gain;
+                row();
+                candidates << alternativeKind(alternative) << '\t'
+                           << revision.index.name(attachment(alternative).dominator) << '\t'
+                           << sources(revision, alternative) << '\t' << gain << '\t'
+                           << score.estimate->removed << "\tPreviewed\t" << score.key << '\t' << score.stage << '\n';
+                result.moves.push_back({alternative, gain, score.key, score.estimate->newlySingleUse, score.stage});
+                bestInBatch = std::max(bestInBatch, gain);
+                ++kept;
+                ++(wire ? metrics.wire : metrics.gate);
+            }
+            if (wireKept + gateKept == 0) {
+                row();
+                candidates << "\t\t\t\t\t"
+                           << (stats.targetConflict ? "RedundantTarget" :
+                               stats.limitReached || Clock::now() >= deadline ? "SkippedBudget" :
+                                shallowOnly || tier.opportunities > opportunitiesBefore || stats.shallowCutoffs != 0 ? "TieredPartial" :
+                               "NoAlternativeFound")
+                           << "\t\t\n";
+            }
+        }
+    }
+    std::sort(result.moves.begin(), result.moves.end(), [](const Move& first, const Move& second) {
+        if (first.gain != second.gain) return first.gain > second.gain;
+        return first.key < second.key;
+    });
+    return result;
+}
+
+struct Path {
+    const Move* first;
+    std::optional<Move> second;
+    int gain;
+};
+
+std::vector<PinKey> childPins(const Revision& child, const std::vector<std::uint32_t>& touched,
+                              const std::vector<PinKey>& first, const PinQueue& queue, std::size_t limit) {
+    std::vector<PinKey> pins;
+    std::unordered_set<PinKey> seen;
+    const auto add = [&](PinKey key) {
+        if (pins.size() >= limit || !seen.insert(key).second) return;
+        const auto id = child.circuit().findNodeByAigVar(static_cast<std::uint32_t>(key >> 8));
+        if (id == aig::kInvalidNodeId || !child.circuit().nodes()[id].isLogic() || !child.index.live(id)) return;
+        const auto inputs = child.circuit().nodes()[id].inputLiterals();
+        const auto pin = static_cast<std::uint8_t>(key);
+        if (pin < inputs.size() && !inputs[pin].isConstant()) pins.push_back(key);
+    };
+    const auto localLimit = std::max<std::size_t>(1, limit * 3 / 4);
+    for (const auto var : touched) {
+        if (pins.size() >= localLimit) break;
+        const auto id = child.circuit().findNodeByAigVar(var);
+        if (id == aig::kInvalidNodeId || !child.circuit().nodes()[id].isLogic() || !child.index.live(id)) continue;
+        const auto inputs = child.circuit().nodes()[id].inputLiterals();
+        for (std::size_t pin = 0; pin < inputs.size() && pins.size() < localLimit; ++pin) {
+            add(pinKey(var, static_cast<std::uint8_t>(pin)));
+        }
+    }
+    for (const auto key : queue.sample(limit * 2)) add(key);
+    for (const auto key : first) add(key);
+    return pins;
+}
+
+NativeRewrite rewrite(const Revision& parent, const Move& move) {
+    NativeRewrite patch(parent.index);
+    patch.add(move.alternative);
+    patch.remove(attachment(move.alternative).target);
+    return patch;
+}
+
+std::vector<Path> choosePaths(const std::vector<Move>& moves, const std::vector<PinKey>& firstPins,
+                              const Revision& parent, const PinQueue& queue, const OptimizeOptions& options,
+                              Clock::time_point deadline, std::size_t round, Metrics& metrics,
+                              std::ostream& candidates) {
+    std::vector<Path> paths;
+    for (const auto& move : moves) {
+        if (move.gain > 0) paths.push_back({&move, std::nullopt, move.gain});
+    }
+    if (options.policy == OptimizeOptions::Policy::Lookahead2) {
+        const auto expand = [&](const Move& move, Clock::time_point childDeadline) {
+            auto patch = rewrite(parent, move);
+            Revision child(patch.materialize(), options.cacheDominatorProjections);
+            const auto pins = childPins(child, patch.affectedVariables(), firstPins, queue, options.batch2);
+            auto result = searchPins(child, pins, options, childDeadline, round, 2, move.key, metrics, candidates);
+            std::size_t kept = 0;
+            for (auto& second : result.moves) {
+                if (second.gain <= 0 || move.gain + second.gain <= 0) break;
+                const auto gain = move.gain + second.gain;
+                paths.push_back({&move, std::move(second), gain});
+                if (++kept >= options.cecShortlist) break;
+            }
+        };
+
+        const Move* reserved = nullptr;
+        std::size_t eligible = 0;
+        for (const auto& move : moves) {
+            if (move.gain < 0) break;
+            ++eligible;
+            if (options.reserveZeroGainLookahead && move.gain == 0 &&
+                (!reserved || move.newlySingleUse > reserved->newlySingleUse)) {
+                reserved = &move;
+            }
+        }
+        const auto slots = std::min(eligible, options.width);
+        std::size_t explored = 0;
+        const auto now = Clock::now();
+        if (reserved && now < deadline) {
+            // Give the reserved child one share of the time before the other children search.
+            const auto share = (deadline - now) / static_cast<Clock::duration::rep>(slots);
+            ++metrics.zeroGainReserved;
+            ++explored;
+            expand(*reserved, now + share);
+        }
+        for (const auto& move : moves) {
+            if (Clock::now() >= deadline || move.gain < 0 || explored >= slots) break;
+            if (&move == reserved) continue;
+            ++explored;
+            expand(move, deadline);
+        }
+    }
+    std::sort(paths.begin(), paths.end(), [](const Path& first, const Path& second) {
+        if (first.gain != second.gain) return first.gain > second.gain;
+        if (first.second.has_value() != second.second.has_value()) return !first.second;
+        if (first.first->key != second.first->key) return first.first->key < second.first->key;
+        return first.second && first.second->key < second.second->key;
+    });
+    return paths;
+}
+
+struct VerifiedMove {
+    aig::Circuit circuit;
+    std::vector<std::uint32_t> touched;
+    std::vector<std::string> removed;
+    std::string target;
+    std::string at;
+    std::string source;
+};
+
+std::optional<VerifiedMove> verifyMove(const Revision& parent, const Move& move, const EquivalenceChecker& checker,
+                                       Clock::time_point deadline, OptimizeSummary& summary, Metrics& metrics,
+                                       std::ostream& log) {
+    if (Clock::now() >= deadline) return std::nullopt;
+    NativeRewrite patch(parent.index);
+    patch.add(move.alternative);
+    const auto added = patch.materialize();
+    const auto& where = attachment(move.alternative);
+    patch.remove(where.target);
+    auto child = patch.materialize();
+    if (parent.index.gateCount() - patch.gateCount() != move.gain ||
+        int(aig::BenchWriter::gateCount(child)) != patch.gateCount()) {
+        log << "status=GainMismatch key=" << move.key << '\n';
+        return std::nullopt;
+    }
+    const auto start = Clock::now();
+    const auto proof = checker.checkAll({{&parent.circuit(), &added}, {&added, &child}}, 10, deadline);
+    metrics.cec += elapsed(start);
+    summary.cecCalls += proof.size();
+    log << "cec key=" << move.key << " addition=" << equivalenceVerdictName(proof[0].verdict)
+        << " removal=" << equivalenceVerdictName(proof[1].verdict) << '\n';
+    if (proof[0].verdict != EquivalenceVerdict::Equivalent || proof[1].verdict != EquivalenceVerdict::Equivalent) {
+        return std::nullopt;
+    }
+    return VerifiedMove{std::move(child), patch.affectedVariables(), patch.removedGates(),
+                        parent.index.name(where.target.wire.destination), parent.index.name(where.dominator),
+                        sources(parent, move.alternative)};
+}
+
+bool sameBoundary(const aig::BenchBoundary& first, const aig::BenchBoundary& second) {
+    if (first.inputs != second.inputs || first.outputs.size() != second.outputs.size() ||
+        first.flipFlops.size() != second.flipFlops.size()) return false;
+    for (std::size_t i = 0; i < first.outputs.size(); ++i) {
+        if (first.outputs[i].name != second.outputs[i].name || first.outputs[i].poIndex != second.outputs[i].poIndex) return false;
+    }
+    for (std::size_t i = 0; i < first.flipFlops.size(); ++i) {
+        const auto& a = first.flipFlops[i];
+        const auto& b = second.flipFlops[i];
+        if (a.q != b.q || a.d != b.d || a.dPoIndex != b.dPoIndex) return false;
+    }
+    return true;
+}
+
+bool checkpoint(const aig::Circuit& original, const aig::Circuit& child, int expectedGates,
+                const std::string& output, const EquivalenceChecker& checker, Clock::time_point deadline,
+                Clock::time_point started, OptimizeSummary& summary, Metrics& metrics, std::ostream& log) {
+    if (Clock::now() >= deadline) return false;
+    const auto text = aig::BenchWriter::write(child);
+    const auto reloaded = aig::BenchParser::parse(text);
+    if (int(reloaded.stats().gateCount()) != expectedGates || !sameBoundary(original.benchBoundary(), reloaded.benchBoundary())) {
+        log << "status=RoundTripMismatch expected_gates=" << expectedGates
+            << " actual_gates=" << reloaded.stats().gateCount() << '\n';
+        return false;
+    }
+    const auto start = Clock::now();
+    const auto result = checker.check(original, reloaded, 10, deadline);
+    metrics.cec += elapsed(start);
+    ++summary.cecCalls;
+    const auto report = [&](bool published) {
+        log << "checkpoint gate_count=" << expectedGates << " cec=" << equivalenceVerdictName(result.verdict)
+            << " published=" << published << " elapsed_s=" << elapsed(started) << '\n';
+    };
+    if (result.verdict != EquivalenceVerdict::Equivalent || Clock::now() >= deadline) {
+        report(false);
+        return false;
+    }
+    const auto temporary = output + "." + std::to_string(Clock::now().time_since_epoch().count()) + ".tmp";
+    {
+        std::ofstream file(temporary, std::ios::binary);
+        file << text;
+        file.close();
+        if (!file) {
+            std::filesystem::remove(temporary);
+            throw std::runtime_error("cannot write BENCH checkpoint");
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename(temporary, output, error);
+    if (error) {
+        std::filesystem::remove(temporary);
+        throw std::runtime_error("cannot publish BENCH checkpoint: " + error.message());
+    }
+    report(true);
+    return true;
+}
+
+void traceMove(std::ostream& trace, const Move& move, const VerifiedMove& verified,
+               std::size_t round, int hop, int total, const char* policy) {
+    const auto& target = attachment(move.alternative).target;
+    trace << round << '\t' << policy << '\t' << hop << '\t' << verified.target << '\t'
+          << int(target.wire.inputPin) << "\tsa" << int(target.stuckAt) << '\t'
+          << alternativeKind(move.alternative) << '\t' << verified.at << '\t' << verified.source << '\t'
+          << move.gain << '\t' << total << '\t' << join(verified.removed) << '\t' << move.key
+          << "\tequivalent\tequivalent\t" << move.stage << '\n';
+}
+
+OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, std::ostream& log,
+                         const std::string& output, Clock::time_point started) {
+    if (!std::isfinite(options.limitSeconds) || options.limitSeconds <= 0 || options.batch1 == 0 ||
+        options.batch2 == 0 || options.width == 0 || options.cecShortlist == 0 || options.maxAlternatives == 0) {
+        throw std::invalid_argument("optimizer needs a positive finite time and nonzero search limits");
+    }
+    OptimizeSummary summary;
+    summary.status = "NoCertifiedResult";
+    const auto deadline = started + seconds(options.limitSeconds);
+    const auto verifyUntil = deadline - seconds(std::min(0.25, options.limitSeconds * 0.08));
+    const auto reserve = seconds(std::min(3.0, options.limitSeconds * 0.2));
+    const auto searchUntil = deadline - reserve;
+    auto current = std::make_unique<Revision>(std::move(circuit), options.cacheDominatorProjections);
+    const auto original = current->circuit().clone();
+    summary.gatesBefore = static_cast<std::size_t>(current->index.gateCount());
+    summary.gatesAfter = summary.gatesBefore;
+    Metrics metrics;
+    EquivalenceChecker checker;
+    std::ofstream candidates(output + ".candidates.tsv");
+    std::ofstream trace(output + ".rounds.tsv");
+    if (!candidates || !trace) throw std::runtime_error("cannot open optimizer logs");
+    candidates << "round\thop\tparent_key\ttarget_gate\tpin\tpolarity\talt_kind\tattachment\talt_sources\t"
+                  "preview_gain\tdeleted_gates\tstatus\tkey\tstage\n";
+    trace << "round\tpolicy\thop\ttarget_gate\tpin\tpolarity\talt_kind\tattachment\talt_sources\t"
+             "gain\tpath_gain\tdeleted_gates\tkey\taddition_cec\tremoval_cec\tstage\n";
+    std::ofstream tiers;
+    if (options.gateSearch == OptimizeOptions::GateSearch::Tiered &&
+        options.alternatives != OptimizeOptions::Alternatives::Wire) {
+        tiers.open(output + ".tiers.tsv");
+        if (!tiers) throw std::runtime_error("cannot open tiered search log");
+        tiers << "round\thop\tparent_key\ttarget_gate\tpin\tpolarity\tattachment\trelease_hint\t"
+                 "available_roots\tsignaled_roots\tshallow_gain\tprevious_batch_best\texpected_gain_per_s\t"
+                 "requested_roots\tmarginal_gain\tdeep_s\tstatus\n";
+        metrics.tierLog = &tiers;
+    }
+    if (!checkpoint(original, current->circuit(), current->index.gateCount(), output,
+                    checker, verifyUntil, started, summary, metrics, log)) return summary;
+    summary.status = "CertifiedBaseline";
+    const auto indexStart = Clock::now();
+    PinQueue queue(*current, options.seed);
+    metrics.scheduling += elapsed(indexStart);
+    const char* policy = options.policy == OptimizeOptions::Policy::Greedy ? "greedy" : "lookahead2";
+    while (Clock::now() < searchUntil &&
+           (options.maxCommits == 0 || summary.commits < options.maxCommits)) {
+        const auto queueStart = Clock::now();
+        const auto pins = queue.take(options.batch1);
+        metrics.scheduling += elapsed(queueStart);
+        if (pins.empty()) break;
+        ++summary.rounds;
+        const auto batchUntil = std::min(searchUntil, Clock::now() + seconds(4));
+        const auto firstUntil = options.policy == OptimizeOptions::Policy::Lookahead2
+                                    ? std::min(batchUntil, Clock::now() + seconds(2))
+                                    : batchUntil;
+        auto first = searchPins(*current, pins, options, firstUntil, summary.rounds, 1,
+                                "revision:" + std::to_string(summary.commits), metrics, candidates);
+        auto paths = choosePaths(first.moves, pins, *current, queue, options, batchUntil,
+                                 summary.rounds, metrics, candidates);
+        for (std::size_t i = first.consumed; i < pins.size(); ++i) queue.retry(*current, pins[i]);
+        bool accepted = false;
+        std::size_t attempts = 0;
+        for (const auto& path : paths) {
+            if (Clock::now() >= verifyUntil || attempts >= options.cecShortlist) break;
+            const auto steps = path.second ? 2u : 1u;
+            if (options.maxCommits != 0 && summary.commits + steps > options.maxCommits) continue;
+            ++attempts;
+            auto one = verifyMove(*current, *path.first, checker, verifyUntil, summary, metrics, log);
+            if (!one) continue;
+            auto child = std::make_unique<Revision>(std::move(one->circuit), options.cacheDominatorProjections);
+            auto touched = one->touched;
+            std::optional<VerifiedMove> two;
+            if (path.second) {
+                two = verifyMove(*child, *path.second, checker, verifyUntil, summary, metrics, log);
+                if (!two) continue;
+                touched.insert(touched.end(), two->touched.begin(), two->touched.end());
+                child = std::make_unique<Revision>(std::move(two->circuit), options.cacheDominatorProjections);
+            }
+            const auto count = child->index.gateCount();
+            if (current->index.gateCount() - count != path.gain) {
+                log << "status=GainMismatch path=" << path.first->key << '\n';
+                continue;
+            }
+            if (!checkpoint(original, child->circuit(), count, output, checker, verifyUntil, started, summary, metrics, log)) continue;
+            traceMove(trace, *path.first, *one, summary.rounds, 1, path.gain, policy);
+            if (two) traceMove(trace, *path.second, *two, summary.rounds, 2, path.gain, policy);
+            metrics.zeroGainCommitted += path.first->gain == 0;
+            const auto updateStart = Clock::now();
+            queue.refresh(*current, *child, touched);
+            metrics.scheduling += elapsed(updateStart);
+            current = std::move(child);
+            summary.gatesAfter = static_cast<std::size_t>(count);
+            summary.commits += steps;
+            summary.status = "CertifiedImprovement";
+            accepted = true;
+            break;
+        }
+        log << "round=" << summary.rounds << " pins=" << first.consumed << '/' << pins.size()
+            << " paths=" << paths.size() << " committed=" << accepted << " gates=" << summary.gatesAfter
+            << " elapsed_s=" << elapsed(started) << '\n';
+        candidates.flush();
+        trace.flush();
+    }
+    log << "profile queries=" << metrics.queries << " wire_previews=" << metrics.wire << " gate_previews=" << metrics.gate
+        << " schedule_s=" << metrics.scheduling << " search_s=" << metrics.search << " preview_s=" << metrics.preview
+        << " cec_s=" << metrics.cec << " projection_s=" << metrics.projection << " setup_s=" << metrics.setup
+        << " projection_builds=" << metrics.projectionBuilds << " projection_cache_hits=" << metrics.projectionCacheHits
+        << " shallow_s=" << metrics.shallow << " deep_s=" << metrics.tiers[0].deepSeconds + metrics.tiers[1].deepSeconds
+        << " shallow_trials=" << metrics.shallowTrials << " deep_trials=" << metrics.deepTrials
+        << " shallow_cutoffs=" << metrics.shallowCutoffs << " promoted_roots=" << metrics.deepRoots
+        << " opportunities=" << metrics.tiers[0].opportunities + metrics.tiers[1].opportunities
+        << " promoted=" << metrics.tiers[0].promoted + metrics.tiers[1].promoted
+        << " improved=" << metrics.tiers[0].improved + metrics.tiers[1].improved
+        << " zero_gain_reserved=" << metrics.zeroGainReserved << " zero_gain_committed=" << metrics.zeroGainCommitted
+        << " elapsed_s=" << elapsed(started) << '\n';
+    return summary;
+}
+
+}  // namespace
+
+OptimizeSummary optimizeCircuit(aig::Circuit circuit, const OptimizeOptions& options, std::ostream& log,
+                                const std::string& outputPath) {
+    return optimize(std::move(circuit), options, log, outputPath, Clock::now());
+}
+
+int runOptimizeCommand(int argc, char** argv) {
+    OptimizeOptions options;
+    std::string input;
+    std::string output = "optimized.bench";
+    for (int index = 2; index < argc; ++index) {
+        const std::string flag = argv[index];
+        const auto need = [&] {
+            if (index + 1 >= argc) throw std::invalid_argument("missing value for " + flag);
+            return std::string(argv[++index]);
+        };
+        if (flag == "--input") input = need();
+        else if (flag == "--output") output = need();
+        else if (flag == "--alternatives") {
+            const auto value = need();
+            if (value == "wire") options.alternatives = OptimizeOptions::Alternatives::Wire;
+            else if (value == "gate") options.alternatives = OptimizeOptions::Alternatives::Gate;
+            else if (value == "both") options.alternatives = OptimizeOptions::Alternatives::Both;
+            else throw std::invalid_argument("alternatives must be wire, gate, or both");
+        } else if (flag == "--policy") {
+            const auto value = need();
+            if (value == "greedy") options.policy = OptimizeOptions::Policy::Greedy;
+            else if (value == "lookahead2") options.policy = OptimizeOptions::Policy::Lookahead2;
+            else throw std::invalid_argument("policy must be greedy or lookahead2");
+        } else if (flag == "--gate-search") {
+            const auto value = need();
+            if (value == "full") options.gateSearch = OptimizeOptions::GateSearch::Full;
+            else if (value == "tiered") options.gateSearch = OptimizeOptions::GateSearch::Tiered;
+            else if (value == "shallow-only") options.gateSearch = OptimizeOptions::GateSearch::ShallowOnly;
+            else throw std::invalid_argument("gate search must be full, tiered, or shallow-only");
+        } else if (flag == "--rank-alternatives") {
+            options.rankAlternatives = true;
+        } else if (flag == "--no-projection-cache") options.cacheDominatorProjections = false;
+        else if (flag == "--no-zero-lookahead") options.reserveZeroGainLookahead = false;
+        else if (flag == "--limit-seconds") options.limitSeconds = std::stod(need());
+        else if (flag == "--batch1") options.batch1 = std::stoull(need());
+        else if (flag == "--max-commits" || flag == "--defer-rounds") options.maxCommits = std::stoull(need());
+        else if (flag == "--batch2") options.batch2 = std::stoull(need());
+        else if (flag == "--width") options.width = std::stoull(need());
+        else if (flag == "--cec-shortlist") options.cecShortlist = std::stoull(need());
+        else if (flag == "--seed") options.seed = static_cast<std::uint32_t>(std::stoul(need()));
+        else throw std::invalid_argument("unknown option " + flag);
+    }
+    if (input.empty()) throw std::invalid_argument("rar_optimize requires --input");
+    if (std::filesystem::exists(output) && std::filesystem::equivalent(input, output)) {
+        throw std::invalid_argument("optimizer output must differ from its input BENCH");
+    }
+    const auto started = Clock::now();
+    auto circuit = aig::BenchParser::parseFile(input);
+    const auto summary = optimize(std::move(circuit), options, std::cerr, output, started);
+    std::cout << "rar_optimize status=" << summary.status << " gates_before=" << summary.gatesBefore
+              << " gates_after=" << summary.gatesAfter << " commits=" << summary.commits
+              << " rounds=" << summary.rounds << " cec_pairs=" << summary.cecCalls << '\n';
+    return summary.status == "NoCertifiedResult" ? 1 : 0;
+}
+
+}  // namespace satrar::rar

@@ -6,7 +6,18 @@ satrar-v3/build-msvc/
 satrar-cpp/tools/abc/bin/
 satrar-cpp/tools/abc/oss-cad-suite/
 satrar-cpp/tools/abc/*.tgz
+satrar-circuit-v2/build/
 satrar-circuit-v2/build-msvc/
+satrar-circuit-v2/build-macos/
+# Keep compact summaries and certified best output; keep intermediate run artifacts local.
+satrar-circuit-v2/results/**/*.bench
+satrar-circuit-v2/results/**/*.candidates.tsv
+satrar-circuit-v2/results/**/*.tiers.tsv
+satrar-circuit-v2/results/**/*.log
+satrar-circuit-v2/results/b17_optimized.bench
+satrar-circuit-v2/results/b17_optimized.bench.rounds.tsv
+!satrar-circuit-v2/results/b17_zero_lookahead_20261207_1117/b17_best.bench
+**/.DS_Store
 **/__pycache__/
 ~$*
 *.tmp
@@ -15,6 +26,7 @@ satrar-circuit-v2/build-msvc/
 
 # This git root is the lab folder. Only SatRAR is in the repository.
 /20261124_SATRAR/
+/20261202_SATRAR/
 /ASPDAC-2009-SatRAR/
 /EdaPaper/
 /Lazy_SAT_project/
@@ -28,7 +40,6 @@ satrar-circuit-v2/build-msvc/
 /tmp/
 /zChaff_DAC2001v56/
 /__pycache__/
-/AGENTS.md
 /texput.log
 /requirements.txt
 /recover_tetris_docx.py

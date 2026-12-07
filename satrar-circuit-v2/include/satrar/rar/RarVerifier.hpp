@@ -4,6 +4,8 @@
 #include "satrar/rar/Alternative.hpp"
 #include "satrar/rar/EquivalenceChecker.hpp"
 
+#include <vector>
+
 namespace satrar::rar {
 
 /// Accepted: N0==N1 and N1==N2. Rejected: a stage produced a replayed functional difference.
@@ -34,6 +36,10 @@ public:
     RarVerifier() = default;
     [[nodiscard]] RarVerificationResult verify(
         const aig::Circuit& golden, const Alternative& alt,
+        std::optional<std::uint32_t> timeout = std::nullopt) const;
+    /// Two-stage CEC for many alternatives. Each batch shares one ABC process.
+    [[nodiscard]] std::vector<RarVerificationResult> verifyAll(
+        const aig::Circuit& golden, const std::vector<Alternative>& alternatives,
         std::optional<std::uint32_t> timeout = std::nullopt) const;
     [[nodiscard]] RarVerificationResult verifyWireAlternative(
         const aig::Circuit& golden, const WireAlternative& alt,

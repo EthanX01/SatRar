@@ -1,0 +1,11 @@
+round	policy	hop	target_gate	pin	polarity	alt_kind	attachment	alt_sources	gain	path_gain	deleted_gates	key	addition_cec	removal_cec
+1	lookahead2	1	P3_U3169	0	sa0	wire	P3_U3169	P3_U4872	2	3	P3_U3169,P3_U3457	3556,0,0,3556,w,16784	equivalent	equivalent
+1	lookahead2	2	P3_U4872	0	sa0	wire	P3_U4872	P3_U4822	1	3	P3_U4872	8392,0,0,8392,w,22838	equivalent	equivalent
+2	lookahead2	1	P3_U3205	0	sa0	wire	P3_U3205	P3_U5335	2	3	P3_U3205,P3_U3634	3557,0,0,3557,w,23982	equivalent	equivalent
+2	lookahead2	2	P3_U5335	0	sa0	wire	P3_U5335	P3_U5384	1	3	P3_U5335	11991,0,0,11991,w,19038	equivalent	equivalent
+3	lookahead2	1	P3_LT_563_U23	1	sa0	gate	P3_LT_563_U23	P3_INSTQUEUEWR_ADDR_REG_3_,P3_U8046,P3_U8047	1	2	P3_LT_563_U13,P3_LT_563_U23	19061,1,0,19061,g,626,33200,36072/	equivalent	equivalent
+3	lookahead2	2	P3_LT_563_U22	1	sa0	gate	P3_LT_563_U22	P3_INSTQUEUEWR_ADDR_REG_2_,P3_U8048,P3_U8049	1	2	P3_LT_563_U10,P3_LT_563_U22	19064,1,0,19064,g,628,33202,36080/	equivalent	equivalent
+4	lookahead2	1	P3_LT_563_U25	1	sa0	gate	P3_LT_563_U25	P3_U3133,P3_U3305	1	3	P3_LT_563_U12,P3_LT_563_U25	18687,1,0,18687,g,2980,36712/	equivalent	equivalent
+4	lookahead2	2	P3_ADD_441_U162	1	sa0	wire	P3_ADD_441_U162	P3_ADD_476_U162	2	3	P3_ADD_441_U162,P3_ADD_441_U41	22303,1,0,22303,w,44526	equivalent	equivalent
+5	lookahead2	1	P3_ADD_476_U162	1	sa0	wire	P3_ADD_476_U162	P3_ADD_541_U162	2	3	P3_ADD_476_U162,P3_ADD_476_U41	22263,1,0,22263,w,44588	equivalent	equivalent
+5	lookahead2	2	P3_ADD_476_U111	0	sa0	wire	P3_ADD_476_U111	P3_ADD_476_U161	1	3	P3_ADD_476_U111	21845,0,0,21845,w,43692	equivalent	equivalent

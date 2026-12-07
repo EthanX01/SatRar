@@ -1,0 +1,3 @@
+round	policy	hop	target_gate	pin	polarity	alt_kind	attachment	alt_sources	gain	path_gain	deleted_gates	key	addition_cec	removal_cec	stage
+1	lookahead2	1	U69	1	sa1	wire	U46	U47	0	4	U40,U69	17,1,1,28,w,28	equivalent	equivalent	shallow
+1	lookahead2	2	U46	0	sa0	wire	U46	U37	4	4	U41,U46,U70	28,0,0,28,w,16	equivalent	equivalent	shallow

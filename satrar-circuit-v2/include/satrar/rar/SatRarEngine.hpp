@@ -4,7 +4,9 @@
 #include "satrar/rar/Alternative.hpp"
 
 #include <functional>
+#include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace satrar::rar {
@@ -18,6 +20,22 @@ enum class SatRarMode {
     SrarSubCircuit,
 };
 
+struct GateSearchOpportunity {
+    aig::NodeId attachment = aig::kInvalidNodeId;
+    std::size_t roots = 0;
+    std::size_t signaledRoots = 0;
+    int shallowGain = 0;
+};
+
+/// Budgeted shallow search for SrarGate. Callbacks enable optional deeper probes in the same context.
+struct TieredGateSearch {
+    std::function<int(const Alternative&)> gain;
+    std::function<std::size_t(const GateSearchOpportunity&)> promote;
+    std::function<void(const GateSearchOpportunity&, int, double, bool)> observe;
+    std::size_t shallowTrials = 48;
+    std::size_t trialsPerRoot = 12;
+};
+
 struct SatRarOptions {
     SatRarMode mode = SatRarMode::TwoWayRarL0;
     bool enableLearning = true;
@@ -26,6 +44,8 @@ struct SatRarOptions {
     unsigned maxDecisionDepth = 2;
     std::size_t maxTrials = 20000;
     std::function<void(const std::string&)> trace;
+    std::function<bool()> cancelled;
+    std::optional<TieredGateSearch> tieredGateSearch;
 };
 
 struct RedundancyEvent {
@@ -54,6 +74,13 @@ struct SatRarStatistics {
     double profileSetup = 0;
     double profileTrials = 0;
     double profileCanonical = 0;
+    double profileShallow = 0;
+    double profileDeep = 0;
+    std::size_t shallowTrials = 0;
+    std::size_t deepTrials = 0;
+    std::size_t promotedRoots = 0;
+    std::size_t shallowCutoffs = 0;
+    std::vector<std::size_t> deepAlternativeIndices;
     std::size_t incidentGateVisits = 0;
     std::size_t learnedClauseVisits = 0;
 };
@@ -73,6 +100,7 @@ private:
     SatRarOptions options_;
     analysis::PinFault target_{};
     SatRarStatistics statistics_;
+    std::vector<std::tuple<aig::Literal, aig::Literal, aig::Literal>> splits_;
 };
 
 }  // namespace satrar::rar

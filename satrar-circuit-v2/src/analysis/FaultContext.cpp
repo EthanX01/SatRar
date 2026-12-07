@@ -1,20 +1,49 @@
 #include "satrar/analysis/FaultContext.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <optional>
 #include <stdexcept>
+#include <unordered_set>
 
 namespace satrar::analysis {
 namespace {
+
+/// Value a side input must take for a fault on another input to reach this gate's output.
+/// XOR and XNOR propagate a change for every side-input value, so they add no requirement.
+std::optional<aig::Literal> sideInputRequirement(aig::GateKind kind, aig::Literal edge) {
+    switch (kind) {
+        case aig::GateKind::And:
+        case aig::GateKind::Nand:
+        case aig::GateKind::Not:
+        case aig::GateKind::Buf:
+            return edge;
+        case aig::GateKind::Or:
+        case aig::GateKind::Nor:
+            return ~edge;
+        case aig::GateKind::Xor:
+        case aig::GateKind::Xnor:
+            return std::nullopt;
+    }
+    return std::nullopt;
+}
 
 aig::Literal makeAnd(aig::Circuit& circuit, std::uint32_t& next, aig::Literal left, aig::Literal right) {
     circuit.addAndGate(++next, left, right);
     return aig::Literal::fromVariable(next);
 }
 
+aig::Literal makeGate(aig::Circuit& circuit, std::uint32_t& next, aig::GateKind kind,
+                     const std::vector<aig::Literal>& inputs) {
+    circuit.addLogicGate(++next, kind, inputs);
+    return aig::Literal::fromVariable(next);
+}
+
 }  // namespace
 
-FaultContext::FaultContext(aig::Circuit circuit)
-    : circuit_(std::move(circuit)), graph_(circuit_), net_(circuit_), session_(net_) {}
+FaultContext::FaultContext(aig::Circuit circuit, bool cacheDominatorProjections)
+    : circuit_(std::move(circuit)), graph_(circuit_), net_(circuit_), session_(net_),
+      cacheDominatorProjections_(cacheDominatorProjections) {}
 
 void FaultContext::resetSolver() {
     session_.forgetLearned();
@@ -45,7 +74,7 @@ std::optional<aig::Literal> FaultContext::excitation() const {
     return std::nullopt;
 }
 
-FaultContext::Miter FaultContext::buildMiter() const {
+FaultContext::Miter FaultContext::buildMiter(bool projectionOnly) const {
     Miter miter;
     const auto* pin = std::get_if<PinFault>(&fault_);
     const auto start = pin ? pin->wire.destination : std::get<DominatorOutputFault>(fault_).dominatorNode;
@@ -74,6 +103,31 @@ FaultContext::Miter FaultContext::buildMiter() const {
     if (outputs.empty()) {
         return miter;
     }
+    if (topo_.empty()) {
+        topo_ = circuit_.topologicalOrder();
+        rank_.resize(circuit_.nodes().size());
+        for (std::size_t i = 0; i < topo_.size(); ++i) {
+            rank_[topo_[i]] = i;
+            maxVar_ = std::max(maxVar_, circuit_.nodes()[topo_[i]].aagVar);
+        }
+    }
+    std::vector<aig::NodeId> relevant;
+    if (projectionOnly) {
+        std::vector<aig::NodeId> pending;
+        for (const auto edge : outputs) pending.push_back(circuit_.findNodeByAigVar(edge.variable()));
+        std::unordered_set<aig::NodeId> seen;
+        while (!pending.empty()) {
+            const auto id = pending.back();
+            pending.pop_back();
+            if (!circuit_.nodes()[id].isLogic() || !seen.insert(id).second) continue;
+            relevant.push_back(id);
+            for (const auto wire : circuit_.faninWires(id)) {
+                const auto edge = circuit_.driverLiteral(wire);
+                if (!edge.isConstant()) pending.push_back(circuit_.findNodeByAigVar(edge.variable()));
+            }
+        }
+        std::sort(relevant.begin(), relevant.end(), [&](auto a, auto b) { return rank_[a] < rank_[b]; });
+    }
 
     std::unordered_map<std::uint32_t, aig::Literal> badOf = miter.goodOf;
     auto edgeLit = [&](aig::Literal edge, bool faulty) {
@@ -83,14 +137,19 @@ FaultContext::Miter FaultContext::buildMiter() const {
         const auto base = (faulty ? badOf : miter.goodOf).at(edge.variable());
         return edge.inverted() ? ~base : base;
     };
-    auto next = circuit_.stats().maxAigVar;
-    for (const auto id : circuit_.topologicalOrder()) {
-        if (!circuit_.nodes()[id].isAnd()) {
+    auto next = maxVar_;
+    for (const auto id : projectionOnly ? relevant : topo_) {
+        if (!circuit_.nodes()[id].isLogic()) {
             continue;
         }
         const auto& node = circuit_.nodes()[id];
-        const auto& in = node.andInputs();
-        const auto good = makeAnd(miter.circuit, next, edgeLit(in.left, false), edgeLit(in.right, false));
+        const auto inputs = node.inputLiterals();
+        std::vector<aig::Literal> goodInputs;
+        goodInputs.reserve(inputs.size());
+        for (const auto edge : inputs) {
+            goodInputs.push_back(edgeLit(edge, false));
+        }
+        const auto good = makeGate(miter.circuit, next, node.gateKind(), goodInputs);
         miter.goodOf[node.aagVar] = good;
         if (affected.count(id) == 0) {
             badOf[node.aagVar] = good;
@@ -100,13 +159,16 @@ FaultContext::Miter FaultContext::buildMiter() const {
             badOf[node.aagVar] = aig::Literal(static_cast<std::uint32_t>(stuck));
             continue;
         }
-        const auto left = pin && id == start && pin->wire.inputPin == 0
-                              ? aig::Literal(static_cast<std::uint32_t>(stuck))
-                              : edgeLit(in.left, true);
-        const auto right = pin && id == start && pin->wire.inputPin == 1
-                               ? aig::Literal(static_cast<std::uint32_t>(stuck))
-                               : edgeLit(in.right, true);
-        badOf[node.aagVar] = makeAnd(miter.circuit, next, left, right);
+        std::vector<aig::Literal> badInputs;
+        badInputs.reserve(inputs.size());
+        for (std::size_t input = 0; input < inputs.size(); ++input) {
+            if (pin && id == start && input == pin->wire.inputPin) {
+                badInputs.push_back(aig::Literal(static_cast<std::uint32_t>(stuck)));
+            } else {
+                badInputs.push_back(edgeLit(inputs[input], true));
+            }
+        }
+        badOf[node.aagVar] = makeGate(miter.circuit, next, node.gateKind(), badInputs);
     }
 
     std::vector<aig::Literal> diffs;
@@ -128,23 +190,54 @@ FaultContext::Miter FaultContext::buildMiter() const {
     return miter;
 }
 
-bool FaultContext::project(const Miter& miter) {
+FaultContext::Projection FaultContext::project(const Miter& miter) const {
     if (!miter.observable) {
-        return false;
+        return std::nullopt;
     }
     const solver::GateNet net(miter.circuit);
     solver::SolverSession exact(net);
     if (exact.setAssumptions({miter.detect}) == solver::QueryState::Conflict) {
-        return false;
+        return std::nullopt;
     }
+    std::vector<aig::Literal> projected;
     for (const auto& [var, good] : miter.goodOf) {
         const auto value = exact.value(good);
         if (!value) {
             continue;
         }
-        requirements_.push_back(*value ? aig::Literal::fromVariable(var) : ~aig::Literal::fromVariable(var));
+        projected.push_back(*value ? aig::Literal::fromVariable(var) : ~aig::Literal::fromVariable(var));
     }
-    return true;
+    return projected;
+}
+
+bool FaultContext::appendProjection() {
+    const auto apply = [&](const Projection& projection) {
+        if (!projection) return false;
+        requirements_.insert(requirements_.end(), projection->begin(), projection->end());
+        return true;
+    };
+    const auto* output = cacheDominatorProjections_ ? std::get_if<DominatorOutputFault>(&fault_) : nullptr;
+    const auto key = output ? 2 * std::uint64_t{output->dominatorNode} + static_cast<std::uint64_t>(output->stuckAt)
+                            : std::uint64_t{0};
+    if (output) {
+        const auto cached = dominatorProjections_.find(key);
+        if (cached != dominatorProjections_.end()) {
+            ++profile_.projectionCacheHits;
+            return apply(cached->second);
+        }
+    }
+
+    ++profile_.projections;
+    auto projection = project(buildMiter(true));
+    const bool consistent = apply(projection);
+    // Bound the total stored literals and entries on large revisions.
+    constexpr std::size_t maxCacheSize = 65536;
+    const auto size = 1 + (projection ? projection->size() : 0);
+    if (output && size <= maxCacheSize - projectionCacheSize_) {
+        dominatorProjections_.emplace(key, std::move(projection));
+        projectionCacheSize_ += size;
+    }
+    return consistent;
 }
 
 MandatoryAssignments FaultContext::computeMandatoryAssignments(const std::vector<aig::Literal>& extra) {
@@ -180,8 +273,14 @@ MandatoryAssignments FaultContext::computeMandatoryAssignments(const std::vector
                 unaffected.push_back(edge);
             }
         }
+        const auto kind = circuit_.nodes()[gate].gateKind();
+        if (kind == aig::GateKind::Xor || kind == aig::GateKind::Xnor) {
+            continue;
+        }
         if (unaffected.size() == 1) {
-            requirements_.push_back(unaffected.front());
+            if (const auto required = sideInputRequirement(kind, unaffected.front())) {
+                requirements_.push_back(*required);
+            }
         } else {
             reconvergent = true;
         }
@@ -190,10 +289,9 @@ MandatoryAssignments FaultContext::computeMandatoryAssignments(const std::vector
     ++profile_.computations;
     if (reconvergent) {
         const auto began = std::chrono::steady_clock::now();
-        const bool consistent = project(buildMiter());
+        const bool consistent = appendProjection();
         profile_.projectionSeconds +=
             std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
-        ++profile_.projections;
         if (!consistent) {
             status_ = FaultStatus::Conflict;
             return {};

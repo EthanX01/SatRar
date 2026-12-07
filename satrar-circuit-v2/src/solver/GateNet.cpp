@@ -9,7 +9,7 @@ GateNet::GateNet(const aig::Circuit& circuit) {
     isPi_.push_back(0);
     for (const auto id : circuit.topologicalOrder()) {
         const auto& node = circuit.nodes().at(id);
-        if (!node.isPrimaryInput() && !node.isAnd()) {
+        if (!node.isPrimaryInput() && !node.isLogic()) {
             continue;
         }
         denseOf_.emplace(node.aagVar, static_cast<std::uint32_t>(aigOf_.size()));
@@ -22,15 +22,23 @@ GateNet::GateNet(const aig::Circuit& circuit) {
     incident_.assign(aigOf_.size(), {});
     for (const auto id : circuit.topologicalOrder()) {
         const auto& node = circuit.nodes().at(id);
-        if (!node.isAnd()) {
+        if (!node.isLogic()) {
             continue;
         }
         Gate gate;
+        gate.kind = node.gateKind();
         gate.node = id;
         gate.aigVar = node.aagVar;
         gate.out = denseOfAig(node.aagVar);
-        gate.left = pack(node.andInputs().left);
-        gate.right = pack(node.andInputs().right);
+        for (const auto edge : node.inputLiterals()) {
+            gate.inputs.push_back(pack(edge));
+        }
+        if (!gate.inputs.empty()) {
+            gate.left = gate.inputs[0];
+        }
+        if (gate.inputs.size() > 1) {
+            gate.right = gate.inputs[1];
+        }
         const auto index = static_cast<std::uint32_t>(gates_.size());
         auto add = [&](std::uint32_t var) {
             auto& list = incident_[var];
@@ -40,9 +48,10 @@ GateNet::GateNet(const aig::Circuit& circuit) {
             ++indexTouches_;
         };
         add(gate.out);
-        add(gate.left.var);
-        if (gate.right.var != gate.left.var) {
-            add(gate.right.var);
+        for (const auto& edge : gate.inputs) {
+            if (edge.var != gate.out) {
+                add(edge.var);
+            }
         }
         gates_.push_back(gate);
     }

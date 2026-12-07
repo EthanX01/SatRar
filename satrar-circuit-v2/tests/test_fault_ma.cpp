@@ -1,4 +1,5 @@
 #include "satrar/aig/AagParser.hpp"
+#include "satrar/aig/BenchParser.hpp"
 #include "satrar/analysis/FaultContext.hpp"
 
 #include <cstdio>
@@ -191,6 +192,43 @@ int main() {
         witnesses += detecting(circuit, targetBad, [&](unsigned bit) { return bit == mask; });
     }
     CHECK(witnesses == 3);
+
+    // Two branches of d reconverge at y. Reuse projection across extra assumptions and both polarities.
+    const std::string reconvergent = "INPUT(a)\nINPUT(b)\nINPUT(c)\nOUTPUT(y)\nd = AND(a,b)\n";
+    const auto native = aig::BenchParser::parse(reconvergent +
+        "p = AND(d,c)\nq = NOR(d,c)\ny = OR(p,q)\n");
+    analysis::FaultContext uncached(native.clone());
+    analysis::FaultContext cached(native.clone(), true);
+    const auto d = native.findNodeByAigVar(4);
+    for (const auto stuck : {analysis::StuckAt::Zero, analysis::StuckAt::One}) {
+        for (const auto& extra : {std::vector<Literal>{Literal(1)}, std::vector<Literal>{},
+                                  std::vector<Literal>{Literal(0)}, std::vector<Literal>{Literal(6)}}) {
+            uncached.setDominatorOutputFault({d, stuck});
+            cached.setDominatorOutputFault({d, stuck});
+            const auto expected = uncached.computeMandatoryAssignments(extra);
+            const auto got = cached.computeMandatoryAssignments(extra);
+            CHECK(cached.status() == uncached.status());
+            CHECK(cached.requirements() == uncached.requirements());
+            CHECK(got.items().size() == expected.items().size());
+            for (std::size_t i = 0; i < got.items().size(); ++i) {
+                CHECK(got.items()[i].lit == expected.items()[i].lit);
+                CHECK(got.items()[i].contextLevel == expected.items()[i].contextLevel);
+                CHECK(got.items()[i].fromPropagation == expected.items()[i].fromPropagation);
+            }
+        }
+    }
+    CHECK(uncached.profile().projections == 8);
+    CHECK(cached.profile().projections == 2 && cached.profile().projectionCacheHits == 6);
+
+    // Keep d's ID but change the revision so neither branch can transmit the fault.
+    analysis::FaultContext changed(aig::BenchParser::parse(reconvergent +
+        "p = AND(d,CONST0)\nq = OR(d,CONST1)\ny = AND(p,q)\n"), true);
+    changed.setDominatorOutputFault({d, analysis::StuckAt::Zero});
+    for (int i = 0; i < 2; ++i) {
+        CHECK(changed.computeMandatoryAssignments().items().empty());
+        CHECK(changed.status() == analysis::FaultStatus::Conflict);
+    }
+    CHECK(changed.profile().projections == 1 && changed.profile().projectionCacheHits == 1);
 
     std::fprintf(stderr, "test_fault_ma: ok\n");
     return 0;

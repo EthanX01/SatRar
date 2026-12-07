@@ -15,9 +15,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(satrar_v2_aig STATIC
     src/aig/Literal.cpp
+    src/aig/GateKind.cpp
     src/aig/Circuit.cpp
     src/aig/AagParser.cpp
     src/aig/AagWriter.cpp
+    src/aig/BenchParser.cpp
+    src/aig/BenchWriter.cpp
 )
 target_include_directories(satrar_v2_aig PUBLIC "${CMAKE_SOURCE_DIR}/include")
 if(MSVC)
@@ -92,6 +95,8 @@ add_library(satrar_v2_verify STATIC
     src/rar/EquivalenceChecker.cpp
     src/rar/RarVerifier.cpp
     src/rar/ExportAag.cpp
+    src/rar/Optimizer.cpp
+    src/rar/NativeRewrite.cpp
 )
 target_link_libraries(satrar_v2_verify PUBLIC satrar_v2_aig satrar_v2_rar)
 set(SATRAR_ABC_EXECUTABLE "${CMAKE_CURRENT_SOURCE_DIR}/../satrar-cpp/tools/abc/bin/yosys-abc.exe"
@@ -108,6 +113,11 @@ else()
 endif()
 
 add_executable(satrar_v2 app/main.cpp src/app/CommandShell.cpp)
+add_executable(bench_c_suite app/bench_c_suite.cpp)
+target_link_libraries(bench_c_suite PRIVATE satrar_v2_rar satrar_v2_verify)
+if(MSVC)
+    target_compile_options(bench_c_suite PRIVATE /utf-8 /W4)
+endif()
 target_link_libraries(satrar_v2 PRIVATE satrar_v2_rar satrar_v2_verify)
 if(MSVC)
     target_compile_options(satrar_v2 PRIVATE /utf-8 /W4)
@@ -115,9 +125,12 @@ endif()
 
 satrar_v2_test(test_gate_bcp tests/test_gate_bcp.cpp satrar_v2_solver)
 satrar_v2_test(test_gate_rules tests/test_gate_rules.cpp satrar_v2_solver)
+satrar_v2_test(test_gate_engine tests/test_gate_engine.cpp satrar_v2_verify)
 satrar_v2_test(test_fault_ma tests/test_fault_ma.cpp satrar_v2_rar)
 satrar_v2_test(test_rar_anchors tests/test_rar_anchors.cpp satrar_v2_rar)
 satrar_v2_test(test_exact tests/test_exact.cpp satrar_v2_rar)
 satrar_v2_test(test_aag_roundtrip tests/test_aag_roundtrip.cpp satrar_v2_aig)
 satrar_v2_test(test_cec tests/test_cec.cpp satrar_v2_verify)
-set_tests_properties(test_cec PROPERTIES SKIP_RETURN_CODE 77)
+satrar_v2_test(test_bench_optimize tests/test_bench_optimize.cpp satrar_v2_verify)
+satrar_v2_test(test_bench_circuits tests/test_bench_circuits.cpp satrar_v2_verify)
+set_tests_properties(test_cec test_bench_circuits test_bench_optimize PROPERTIES SKIP_RETURN_CODE 77)

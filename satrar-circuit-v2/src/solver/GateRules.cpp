@@ -143,20 +143,6 @@ bool propagateBuffer(Pins& pins, bool inverted) {
 
 }  // namespace
 
-const char* gateKindName(GateKind kind) noexcept {
-    switch (kind) {
-        case GateKind::And: return "and";
-        case GateKind::Nand: return "nand";
-        case GateKind::Or: return "or";
-        case GateKind::Nor: return "nor";
-        case GateKind::Xor: return "xor";
-        case GateKind::Xnor: return "xnor";
-        case GateKind::Not: return "not";
-        case GateKind::Buf: return "buf";
-    }
-    return "unknown";
-}
-
 GatePropagation propagateGate(GateKind kind, const std::vector<std::optional<bool>>& inputs,
                               std::optional<bool> output) {
     const bool unary = kind == GateKind::Not || kind == GateKind::Buf;

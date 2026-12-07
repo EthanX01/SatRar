@@ -177,6 +177,36 @@ int main() {
         CHECK(separates(fig1, target, alt));
     }
     CHECK(gateExample);
+    auto staged = mode(rar::SatRarMode::SrarGate);
+    staged.tieredGateSearch = rar::TieredGateSearch{
+        [](const rar::Alternative&) { return 1; },
+        [](const rar::GateSearchOpportunity&) { return std::size_t{2}; },
+        [](const rar::GateSearchOpportunity&, int, double, bool) {}};
+    rar::SatRarStatistics stagedStats;
+    const auto stagedFound = search(fig1, target, staged, &stagedStats);
+    CHECK(!stagedFound.empty());
+    CHECK(stagedStats.shallowTrials > 0);
+    CHECK(stagedStats.promotedRoots > 0 && stagedStats.deepTrials > 0);
+    for (const auto& alt : stagedFound) {
+        CHECK(twoStage(fig1, target, alt));
+        CHECK(separates(fig1, target, alt));
+    }
+    staged.tieredGateSearch->promote = [](const rar::GateSearchOpportunity&) { return std::size_t{0}; };
+    const auto shallowFound = search(fig1, target, staged, &stagedStats);
+    CHECK(!shallowFound.empty());
+    CHECK(stagedStats.maxDepth == 1 && stagedStats.deepTrials == 0);
+    for (const auto& alt : shallowFound) {
+        CHECK(twoStage(fig1, target, alt));
+        CHECK(separates(fig1, target, alt));
+    }
+    staged.tieredGateSearch.emplace();
+    const auto shallowOnly = search(fig1, target, staged, &stagedStats);
+    CHECK(stagedStats.maxDepth == 1 && stagedStats.shallowTrials > 0 && stagedStats.deepTrials == 0);
+    CHECK(stagedStats.deepAlternativeIndices.empty());
+    CHECK(shallowOnly.size() == shallowFound.size());
+    for (std::size_t i = 0; i < shallowOnly.size(); ++i) {
+        CHECK(rar::canonicalKey(fig1, shallowOnly[i]) == rar::canonicalKey(fig1, shallowFound[i]));
+    }
     for (const auto& alt : l2) {
         CHECK(twoStage(fig1, target, alt));
         CHECK(separates(fig1, target, alt));

@@ -10,7 +10,7 @@ namespace satrar::aig {
 /// Identifies one destination input pin (a wire), not merely the driving node.
 struct WireRef final {
     NodeId destination = kInvalidNodeId;
-    std::uint8_t inputPin = 0;  /// 0 or 1 for AND gates
+    std::uint8_t inputPin = 0;
 
     [[nodiscard]] bool valid() const noexcept { return destination != kInvalidNodeId; }
 

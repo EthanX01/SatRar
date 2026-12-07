@@ -17,8 +17,15 @@ namespace {
 using aig::Literal;
 using solver::SolverSession;
 
+bool cancelled(const SatRarOptions& options, SatRarStatistics& stats, const char* step) {
+    if (!options.cancelled || !options.cancelled()) return false;
+    stats.limitReached = true;
+    stats.limitStep = step;
+    return true;
+}
+
 bool consumeTrial(const SatRarOptions& options, SatRarStatistics& stats, const char* step) {
-    if (stats.trials >= options.maxTrials) {
+    if (cancelled(options, stats, step) || stats.trials >= options.maxTrials) {
         if (!stats.limitReached) {
             stats.limitReached = true;
             stats.limitStep = step;
@@ -162,15 +169,6 @@ std::vector<Alternative> SatRarEngine::run() {
     };
     const auto& circuit = context_.circuit();
     const auto& graph = context_.graph();
-    std::vector<std::tuple<Literal, Literal, Literal>> splits;
-    for (const auto id : circuit.topologicalOrder()) {
-        const auto& node = circuit.nodes()[id];
-        if (node.isAnd()) {
-            splits.emplace_back(Literal::fromVariable(node.aagVar), node.andInputs().left,
-                                node.andInputs().right);
-        }
-    }
-    std::reverse(splits.begin(), splits.end());
     const auto trace = [&](const std::string& line) {
         if (options_.trace) {
             options_.trace(line);
@@ -186,9 +184,23 @@ std::vector<Alternative> SatRarEngine::run() {
     const unsigned depth = options_.mode == SatRarMode::TwoWayRarL2 ? 2
                            : options_.mode == SatRarMode::TwoWayRarL1 ? 1
                                                                       : 0;
+    if (depth != 0 && splits_.empty()) {
+        for (const auto id : circuit.topologicalOrder()) {
+            const auto& node = circuit.nodes()[id];
+            if (node.isAnd()) {
+                splits_.emplace_back(Literal::fromVariable(node.aagVar), node.andInputs().left,
+                                     node.andInputs().right);
+            }
+        }
+        std::reverse(splits_.begin(), splits_.end());
+    }
     const bool satrar = options_.mode == SatRarMode::SrarWire || options_.mode == SatRarMode::SrarGate ||
                         options_.mode == SatRarMode::SrarSubCircuit;
     const bool gateMode = options_.mode == SatRarMode::SrarGate || options_.mode == SatRarMode::SrarSubCircuit;
+    const auto* tiered = options_.mode == SatRarMode::SrarGate && options_.tieredGateSearch
+                             ? &*options_.tieredGateSearch
+                             : nullptr;
+    const bool probeDeep = tiered && tiered->promote;
     statistics_.limitScope = "target";
     context_.setPinFault(target_);
     auto targetMa = context_.computeMandatoryAssignments();
@@ -201,7 +213,7 @@ std::vector<Alternative> SatRarEngine::run() {
         }
         const auto level = prop.contextLevel();
         prop.newContextLevel();
-        const auto rec = recursiveLearn(prop, depth, splits, options_, statistics_);
+        const auto rec = recursiveLearn(prop, depth, splits_, options_, statistics_);
         if (rec == Rec::Ok) {
             ma = context_.snapshot();
         }
@@ -211,6 +223,8 @@ std::vector<Alternative> SatRarEngine::run() {
     if (!learnSnapshot(targetMa)) {
         statistics_.targetConflict = true;
         statistics_.redundancy.push_back({RedundancyEvent::Kind::Target, target_.wire.destination});
+        statistics_.profileProjection = context_.profile().projectionSeconds;
+        statistics_.profileSetup = context_.profile().propagationSeconds;
         recordSessionVisits();
         context_.clearFault();
         return results;
@@ -226,6 +240,7 @@ std::vector<Alternative> SatRarEngine::run() {
     const auto affected = graph.fanoutCone(target_.wire.destination);
 
     for (const auto dom : graph.dominatorsForWire(target_.wire)) {
+        if (cancelled(options_, statistics_, "dominator")) break;
         if (options_.excludeTargetDirectReceiverGates && dom == target_.wire.destination) {
             continue;
         }
@@ -238,6 +253,7 @@ std::vector<Alternative> SatRarEngine::run() {
             statistics_.redundancy.push_back({RedundancyEvent::Kind::Dominator, dom});
             continue;
         }
+        const auto firstAlternative = results.size();
         const auto eligible = [&](Literal lit) {
             if (lit.isConstant()) {
                 return false;
@@ -271,6 +287,7 @@ std::vector<Alternative> SatRarEngine::run() {
 
         std::vector<Literal> decisions;
         for (const auto& entry : targetMa.items()) {
+            if (cancelled(options_, statistics_, "mandatory_assignments")) break;
             const auto lit = entry.lit;
             if (!eligible(lit)) {
                 continue;
@@ -380,10 +397,26 @@ std::vector<Alternative> SatRarEngine::run() {
         };
 
         const unsigned maxDepth = gateMode ? std::max(1u, options_.maxDecisionDepth) : 1;
-        const auto explore = [&](auto&& self, std::size_t begin) -> void {
-            for (std::size_t i = begin; i < decisions.size() && !statistics_.limitReached && !baseDead; ++i) {
+        struct Root {
+            std::size_t position;
+            std::size_t signals;
+            std::size_t visits;
+        };
+        std::vector<Root> rootsForDepthTwo;
+        bool gatheringRoots = tiered != nullptr;
+        bool sliceCutoff = false;
+        unsigned depthLimit = gatheringRoots ? 1u : maxDepth;
+        auto stopAtTrial = options_.maxTrials;
+        const auto explore = [&](auto&& self, std::size_t begin, std::size_t end) -> void {
+            for (std::size_t i = begin; i < end && !statistics_.limitReached && !baseDead; ++i) {
+                if (cancelled(options_, statistics_, "trial")) break;
+                if (statistics_.trials >= stopAtTrial && stopAtTrial < options_.maxTrials) {
+                    sliceCutoff = true;
+                    break;
+                }
                 const auto lit = decisions[i];
-                if (trial.empty() && options_.enableImplicationFilter && filtered.count(lit.raw()) != 0) {
+                const bool replayRoot = tiered && !gatheringRoots && trial.empty();
+                if (trial.empty() && !replayRoot && options_.enableImplicationFilter && filtered.count(lit.raw()) != 0) {
                     ++statistics_.filtered;
                     continue;
                 }
@@ -406,6 +439,7 @@ std::vector<Alternative> SatRarEngine::run() {
                 }
                 const auto mark = prop.contextLevel();
                 const auto trailStart = prop.trail().size();
+                const auto visitsBefore = prop.stats().incidentGateVisits;
                 prop.newContextLevel();
                 trial.push_back(lit);
                 statistics_.maxDepth = std::max<unsigned>(statistics_.maxDepth, static_cast<unsigned>(trial.size()));
@@ -427,10 +461,12 @@ std::vector<Alternative> SatRarEngine::run() {
                         clause = std::move(premises);
                     }
                 } else {
+                    std::size_t signals = 0;
                     if (gateMode) {
                         for (std::size_t j = trailStart; j < prop.trail().size(); ++j) {
                             const auto opposite = ~prop.trail()[j];
                             if (targetMa.valueOf(opposite) == true && eligible(opposite)) {
+                                ++signals;
                                 auto roots = trialSupport(~opposite);
                                 if (!roots.empty()) {
                                     const auto kind = reverseEvidence(roots.size());
@@ -449,8 +485,11 @@ std::vector<Alternative> SatRarEngine::run() {
                             }
                         }
                     }
-                    if (trial.size() < maxDepth && !statistics_.limitReached) {
-                        self(self, i + 1);
+                    if (probeDeep && gatheringRoots && i + 1 < decisions.size()) {
+                        rootsForDepthTwo.push_back({i, signals, prop.stats().incidentGateVisits - visitsBefore});
+                    }
+                    if (trial.size() < depthLimit && !statistics_.limitReached) {
+                        self(self, i + 1, decisions.size());
                     }
                 }
                 trial.pop_back();
@@ -465,7 +504,63 @@ std::vector<Alternative> SatRarEngine::run() {
             }
         };
         const auto trialsStart = std::chrono::steady_clock::now();
-        explore(explore, 0);
+        if (tiered) {
+            stopAtTrial = statistics_.trials + std::min(tiered->shallowTrials, options_.maxTrials - statistics_.trials);
+        }
+        const auto firstTrial = statistics_.trials;
+        explore(explore, 0, decisions.size());
+        if (tiered) {
+            statistics_.profileShallow += since(trialsStart);
+            statistics_.shallowTrials += statistics_.trials - firstTrial;
+            statistics_.shallowCutoffs += sliceCutoff;
+        }
+        if (tiered && maxDepth > 1 && !rootsForDepthTwo.empty() && !baseDead && !statistics_.limitReached) {
+            const auto bestSince = [&](std::size_t from, int initial) {
+                for (std::size_t index = from; index < results.size(); ++index) {
+                    initial = std::max(initial, tiered->gain(results[index]));
+                }
+                return initial;
+            };
+            // Re-open only chosen single assumptions. All fault projections, MAs, and valid
+            // learned clauses stay in the same dominator context.
+            const auto signaled = std::count_if(rootsForDepthTwo.begin(), rootsForDepthTwo.end(),
+                                               [](const Root& root) { return root.signals != 0; });
+            const GateSearchOpportunity opportunity{dom, rootsForDepthTwo.size(),
+                                                     static_cast<std::size_t>(signaled), bestSince(firstAlternative, 0)};
+            const auto promote = std::min(tiered->promote(opportunity), rootsForDepthTwo.size());
+            if (promote != 0) {
+                std::partial_sort(rootsForDepthTwo.begin(), rootsForDepthTwo.begin() + promote, rootsForDepthTwo.end(),
+                                  [](const Root& a, const Root& b) {
+                    if (a.signals != b.signals) return a.signals > b.signals;
+                    if (a.visits != b.visits) return a.visits < b.visits;
+                    return a.position < b.position;
+                });
+                gatheringRoots = false;
+                depthLimit = maxDepth;
+                const auto start = std::chrono::steady_clock::now();
+                const auto beforeDeep = results.size();
+                const auto beforeTrials = statistics_.trials;
+                bool capped = false;
+                for (std::size_t i = 0; i < promote && !baseDead && !statistics_.limitReached; ++i) {
+                    if (cancelled(options_, statistics_, "deep_trial")) break;
+                    const auto position = rootsForDepthTwo[i].position;
+                    stopAtTrial = statistics_.trials +
+                                  std::min(tiered->trialsPerRoot, options_.maxTrials - statistics_.trials);
+                    sliceCutoff = false;
+                    ++statistics_.promotedRoots;
+                    explore(explore, position, position + 1);
+                    capped |= sliceCutoff;
+                }
+                const auto deepSeconds = since(start);
+                statistics_.profileDeep += deepSeconds;
+                statistics_.deepTrials += statistics_.trials - beforeTrials;
+                for (std::size_t index = beforeDeep; index < results.size(); ++index) {
+                    statistics_.deepAlternativeIndices.push_back(index);
+                }
+                tiered->observe(opportunity, bestSince(beforeDeep, opportunity.shallowGain) - opportunity.shallowGain,
+                                deepSeconds, capped || statistics_.limitReached);
+            }
+        }
         statistics_.profileTrials += since(trialsStart);
     }
     statistics_.profileProjection = context_.profile().projectionSeconds;

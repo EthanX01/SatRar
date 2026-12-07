@@ -17,6 +17,7 @@ struct FaultProfile {
     double projectionSeconds = 0;
     double propagationSeconds = 0;
     std::size_t projections = 0;
+    std::size_t projectionCacheHits = 0;
     std::size_t computations = 0;
 };
 
@@ -32,7 +33,7 @@ struct ExactAnswer {
 /// Reconvergent faults build a separate good/faulty miter and project D_f=1.
 class FaultContext {
 public:
-    explicit FaultContext(aig::Circuit circuit);
+    explicit FaultContext(aig::Circuit circuit, bool cacheDominatorProjections = false);
 
     void resetSolver();
     void setPinFault(PinFault fault);
@@ -59,6 +60,8 @@ public:
     [[nodiscard]] ExactAnswer checkMandatory(aig::Literal lit, solver::Budget& budget, bool cdcl) const;
 
 private:
+    using Projection = std::optional<std::vector<aig::Literal>>;
+
     struct Miter {
         aig::Circuit circuit;
         aig::Literal detect = aig::Literal(0);
@@ -74,10 +77,18 @@ private:
     std::vector<aig::Literal> requirements_;
     FaultStatus status_ = FaultStatus::NoFault;
     FaultProfile profile_;
+    bool cacheDominatorProjections_;
+    // This context owns one circuit revision. Cache only projection literals and conflicts.
+    std::unordered_map<std::uint64_t, Projection> dominatorProjections_;
+    std::size_t projectionCacheSize_ = 0;
+    mutable std::vector<aig::NodeId> topo_;
+    mutable std::vector<std::size_t> rank_;
+    mutable std::uint32_t maxVar_ = 0;
 
     [[nodiscard]] std::optional<aig::Literal> excitation() const;
-    [[nodiscard]] Miter buildMiter() const;
-    [[nodiscard]] bool project(const Miter& miter);
+    [[nodiscard]] Miter buildMiter(bool projectionOnly = false) const;
+    [[nodiscard]] Projection project(const Miter& miter) const;
+    [[nodiscard]] bool appendProjection();
 };
 
 }  // namespace satrar::analysis

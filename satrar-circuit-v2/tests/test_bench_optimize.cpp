@@ -1,0 +1,136 @@
+#include "satrar/aig/BenchParser.hpp"
+#include "satrar/aig/BenchWriter.hpp"
+#include "satrar/rar/EquivalenceChecker.hpp"
+#include "satrar/rar/NativeRewrite.hpp"
+#include "satrar/rar/Optimizer.hpp"
+
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <iostream>
+#include <sstream>
+#include <string>
+
+#define CHECK(cond)                                                                          \
+    do {                                                                                     \
+        if (!(cond)) {                                                                       \
+            std::fprintf(stderr, "FAIL %s:%d (%s)\n", __FILE__, __LINE__, #cond);            \
+            return 1;                                                                        \
+        }                                                                                    \
+    } while (0)
+
+int main() {
+    const auto root = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
+    const auto b01 = satrar::aig::BenchParser::parseFile((root / "satrar-cpp/benchmarks/inputs/itc99/b01.bench").string());
+    const auto text = satrar::aig::BenchWriter::write(b01);
+    const auto again = satrar::aig::BenchParser::parse(text);
+    CHECK(again.stats().gateCount() == b01.stats().gateCount());
+    CHECK(again.stats().flipFlops == b01.stats().flipFlops);
+    CHECK(again.benchBoundary().outputs.size() == b01.benchBoundary().outputs.size());
+    CHECK(again.benchBoundary().inputs.size() == b01.benchBoundary().inputs.size());
+    CHECK(satrar::aig::BenchWriter::gateCount(b01) == b01.stats().gateCount());
+
+    const char* duplicate = "INPUT(a)\nINPUT(b)\nOUTPUT(y)\nOUTPUT(y)\nn = AND(a, b)\ny = NOT(n)\n";
+    const auto shared = satrar::aig::BenchParser::parse(duplicate);
+    CHECK(shared.benchBoundary().outputs.size() == 2);
+    CHECK(shared.primaryOutputs().size() == 1);
+    const auto sharedAgain = satrar::aig::BenchParser::parse(satrar::aig::BenchWriter::write(shared));
+    CHECK(sharedAgain.benchBoundary().outputs.size() == 2);
+    CHECK(sharedAgain.stats().gateCount() == shared.stats().gateCount());
+
+    const satrar::rar::EquivalenceChecker checker;
+    if (!checker.available()) {
+        std::fprintf(stderr, "test_bench_optimize: skip CEC, ABC unavailable\n");
+        return 77;
+    }
+    const auto same = checker.check(b01, again, 30);
+    CHECK(same.verdict == satrar::rar::EquivalenceVerdict::Equivalent);
+
+    const char* native =
+        "INPUT(a)\nINPUT(b)\nOUTPUT(y)\n"
+        "nb = NOT(b)\nn = AND(a,b)\nm = AND(a,nb)\ny = OR(n,m)\n"
+        "dead = XOR(a,b)\n";
+    const auto mixed = satrar::aig::BenchParser::parse(native);
+    const auto find = [&](const std::string& name) {
+        for (satrar::aig::NodeId id = 0; id < mixed.nodes().size(); ++id) {
+            if (mixed.nodes()[id].symbol == name) return id;
+        }
+        return satrar::aig::kInvalidNodeId;
+    };
+    const auto y = find("y");
+    const satrar::analysis::PinFault fault{{y, 0}, satrar::analysis::StuckAt::One};
+    const satrar::rar::WireAlternative alternative{{fault, y, "fixture"}, satrar::aig::Literal::fromVariable(
+        mixed.nodes()[find("a")].aagVar)};
+    const satrar::rar::NativeRewriteIndex index(mixed);
+    satrar::rar::NativeRewrite patch(index);
+    patch.add(alternative);
+    const auto withAddition = patch.materialize();
+    const auto addedReloaded = satrar::aig::BenchParser::parse(satrar::aig::BenchWriter::write(withAddition));
+    CHECK(int(addedReloaded.stats().gateCount()) == patch.gateCount());
+    CHECK(checker.check(mixed, withAddition, 10).verdict == satrar::rar::EquivalenceVerdict::Equivalent);
+    CHECK(checker.check(withAddition, addedReloaded, 10).verdict == satrar::rar::EquivalenceVerdict::Equivalent);
+    patch.remove(fault);
+    const auto withRemoval = patch.materialize();
+    const auto reloaded = satrar::aig::BenchParser::parse(satrar::aig::BenchWriter::write(withRemoval));
+    CHECK(int(reloaded.stats().gateCount()) == patch.gateCount());
+    CHECK(patch.gateCount() == 2);
+    CHECK(checker.check(withAddition, reloaded, 10).verdict == satrar::rar::EquivalenceVerdict::Equivalent);
+    bool keptDeadXor = false;
+    for (const auto& node : reloaded.nodes()) {
+        if (node.symbol == "dead" && node.isLogic() && node.gateKind() == satrar::aig::GateKind::Xor) keptDeadXor = true;
+    }
+    CHECK(keptDeadXor);
+
+    const auto unique = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto destination = std::filesystem::temp_directory_path() / ("satrar-v2-b01-opt-" + unique + ".bench");
+    satrar::rar::OptimizeOptions options;
+    options.limitSeconds = 60;
+    options.batch1 = 4;
+    options.maxCommits = 2;
+    options.batch2 = 2;
+    options.width = 2;
+    options.cecShortlist = 2;
+    options.maxTrials = 200;
+    options.policy = satrar::rar::OptimizeOptions::Policy::Greedy;
+    std::ostringstream log;
+    const auto summary = satrar::rar::optimizeCircuit(b01.clone(), options, log, destination.string());
+    const auto logged = log.str();
+    std::cerr << logged;
+    CHECK(summary.status != "NoCertifiedResult");
+    CHECK(summary.gatesAfter <= summary.gatesBefore);
+    CHECK(summary.commits <= options.maxCommits);
+    CHECK(summary.cecCalls >= 1);
+    CHECK(logged.find("checkpoint gate_count=") != std::string::npos);
+    if (summary.commits != 0) {
+        CHECK(logged.find("addition=equivalent removal=equivalent") != std::string::npos);
+        CHECK(summary.cecCalls >= 4);
+    }
+    const auto optimized = satrar::aig::BenchParser::parseFile(destination.string());
+    const auto verified = checker.check(b01, optimized, 30);
+    CHECK(verified.verdict == satrar::rar::EquivalenceVerdict::Equivalent);
+    CHECK(satrar::aig::BenchWriter::gateCount(optimized) == summary.gatesAfter);
+
+    options.policy = satrar::rar::OptimizeOptions::Policy::Lookahead2;
+    options.alternatives = satrar::rar::OptimizeOptions::Alternatives::Both;
+    options.gateSearch = satrar::rar::OptimizeOptions::GateSearch::ShallowOnly;
+    options.batch2 = 24;
+    options.width = 1;
+    options.cecShortlist = 4;
+    options.maxTrials = 2000;
+    std::ostringstream lookaheadLog;
+    const auto lookahead = satrar::rar::optimizeCircuit(b01.clone(), options, lookaheadLog, destination.string());
+    CHECK(lookahead.status == "CertifiedImprovement");
+    CHECK(lookahead.commits == 2);
+    CHECK(lookahead.gatesBefore == lookahead.gatesAfter + 4);
+    CHECK(lookahead.cecCalls >= 6);
+    CHECK(lookaheadLog.str().find("zero_gain_committed=1") != std::string::npos);
+    const auto afterZeroGain = satrar::aig::BenchParser::parseFile(destination.string());
+    CHECK(checker.check(b01, afterZeroGain, 30).verdict == satrar::rar::EquivalenceVerdict::Equivalent);
+
+    std::filesystem::remove(destination);
+    std::filesystem::remove(destination.string() + ".rounds.tsv");
+    std::filesystem::remove(destination.string() + ".candidates.tsv");
+    std::fprintf(stderr, "test_bench_optimize: ok gates=%zu -> %zu commits=%zu rounds=%zu cec_pairs=%zu\n",
+                 summary.gatesBefore, summary.gatesAfter, summary.commits, summary.rounds, summary.cecCalls);
+    return 0;
+}

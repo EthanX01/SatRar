@@ -3,6 +3,7 @@
 #include "satrar/aig/Circuit.hpp"
 
 #include <cstdint>
+#include <chrono>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -31,7 +32,13 @@ struct EquivalenceResult {
     std::optional<std::size_t> differingOutput;
 };
 
+struct CircuitPair {
+    const aig::Circuit* left = nullptr;
+    const aig::Circuit* right = nullptr;
+};
+
 /// ABC `&cec` is the only equivalence proof. Search stays on the gate-native solver.
+/// checkAll sends every pair to one ABC process.
 class EquivalenceChecker {
 public:
     EquivalenceChecker();
@@ -40,7 +47,13 @@ public:
     [[nodiscard]] bool available() const;
     [[nodiscard]] EquivalenceResult check(const aig::Circuit& golden, const aig::Circuit& candidate,
                                           std::optional<std::uint32_t> timeoutSeconds =
+                                              std::nullopt,
+                                          std::optional<std::chrono::steady_clock::time_point> deadline =
                                               std::nullopt) const;
+    [[nodiscard]] std::vector<EquivalenceResult> checkAll(
+        const std::vector<CircuitPair>& pairs,
+        std::optional<std::uint32_t> timeoutSeconds = std::nullopt,
+        std::optional<std::chrono::steady_clock::time_point> deadline = std::nullopt) const;
 
 private:
     std::filesystem::path abc_;

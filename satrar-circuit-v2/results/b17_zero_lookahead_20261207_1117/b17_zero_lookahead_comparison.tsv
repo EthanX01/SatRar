@@ -1,0 +1,5 @@
+run	seed	limit_s	wall_s	gate_search	batch1	batch2	width	zero_reserved	before	after	saved	moves	queries	projection_cache_hits	deep_probes	zero_gain_reservations	positive_child_previews_from_zero	zero_gain_path_commits	on_disk_cec	dff	last_checkpoint_s	input_sha256
+standard_off	1	60	58.245	tiered	30	16	3	False	30777	30733	44	22	650	1171	3021	0	0	0	equivalent	1415	58.1809	3f9988a68c70a80915134c68b9e63e5b74cbb4ed468aaf9e339639b2dafbf2ec
+standard_on	1	60	57.05	tiered	30	16	3	True	30777	30751	26	16	737	1274	3146	11	134	3	equivalent	1415	55.7245	3f9988a68c70a80915134c68b9e63e5b74cbb4ed468aaf9e339639b2dafbf2ec
+focused_on	1	40	37.08	shallow-only	4	24	1	True	30777	30767	10	13	602	996	0	11	75	6	equivalent	1415	34.2862	3f9988a68c70a80915134c68b9e63e5b74cbb4ed468aaf9e339639b2dafbf2ec
+focused_off	1	40	37.093	shallow-only	4	24	1	False	30777	30767	10	12	608	1009	0	0	59	5	equivalent	1415	32.9555	3f9988a68c70a80915134c68b9e63e5b74cbb4ed468aaf9e339639b2dafbf2ec

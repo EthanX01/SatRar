@@ -1,0 +1,55 @@
+#pragma once
+
+#include "satrar/aig/Circuit.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <iosfwd>
+#include <string>
+
+namespace satrar::rar {
+
+struct OptimizeOptions {
+    enum class Alternatives { Wire, Gate, Both };
+    enum class Policy { Greedy, Lookahead2 };
+    enum class GateSearch { Full, Tiered, ShallowOnly };
+
+    Alternatives alternatives = Alternatives::Wire;
+    Policy policy = Policy::Greedy;
+    GateSearch gateSearch = GateSearch::Full;
+    /// Rank previews before the per-kind cap. Tiered and shallow-only searches always do this.
+    bool rankAlternatives = false;
+    bool cacheDominatorProjections = true;
+    bool reserveZeroGainLookahead = true;
+    double limitSeconds = 1800;
+    /// Distinct receiving pins drawn from the persistent queue per batch.
+    std::size_t batch1 = 100;
+    /// Pins sampled on a lookahead child for the second hop.
+    std::size_t batch2 = 16;
+    std::size_t width = 3;
+    std::size_t cecShortlist = 4;
+    /// Optional total limit for individually verified RAR moves. Zero uses the time budget alone.
+    std::size_t maxCommits = 0;
+    std::uint32_t seed = 1;
+    std::size_t maxAlternatives = 4;
+    std::size_t maxTrials = 2000;
+};
+
+struct OptimizeSummary {
+    std::size_t gatesBefore = 0;
+    std::size_t gatesAfter = 0;
+    /// RAR moves saved in a certified checkpoint.
+    std::size_t commits = 0;
+    std::size_t rounds = 0;
+    /// Number of ABC comparison pairs requested, including checkpoint proofs.
+    std::size_t cecCalls = 0;
+    std::string status;
+};
+
+/// Search and score RAR on native BENCH. Each committed path is stagewise checked by ABC.
+[[nodiscard]] OptimizeSummary optimizeCircuit(aig::Circuit circuit, const OptimizeOptions& options,
+                                              std::ostream& log, const std::string& outputPath);
+
+int runOptimizeCommand(int argc, char** argv);
+
+}  // namespace satrar::rar

@@ -1,0 +1,10 @@
+# Keep benchmark bytes and shared agent rules consistent across checkouts.
+*.aag text eol=lf
+*.bench text eol=lf
+/AGENTS.md text eol=lf
+/docs/*.md text eol=lf
+/satrar-circuit-v2/CMakeLists.txt text eol=lf
+/satrar-circuit-v2/**/*.cpp text eol=lf
+/satrar-circuit-v2/**/*.hpp text eol=lf
+/satrar-circuit-v2/docs/*.md text eol=lf
+/satrar-circuit-v2/results/**/*.tsv text eol=lf

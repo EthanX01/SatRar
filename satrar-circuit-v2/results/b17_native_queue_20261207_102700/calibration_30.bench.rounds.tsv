@@ -1,0 +1,4 @@
+round	policy	hop	target_gate	pin	polarity	alt_kind	attachment	alt_sources	gain	path_gain	deleted_gates	key	addition_cec	removal_cec
+1	greedy	1	P3_U3169	0	sa0	wire	P3_U3169	P3_U4872	2	2	P3_U3169,P3_U3457	3556,0,0,3556,w,16784	equivalent	equivalent
+2	greedy	1	P3_U3205	0	sa0	wire	P3_U3205	P3_U5335	2	2	P3_U3205,P3_U3634	3557,0,0,3557,w,23982	equivalent	equivalent
+3	greedy	1	P3_U3126	0	sa0	gate	P3_U3126	P3_STATE2_REG_3_,P3_ADD_505_U13	1	1	P3_LTE_597_U6,P3_U3126	3912,0,0,3912,g,350,4438/	equivalent	equivalent

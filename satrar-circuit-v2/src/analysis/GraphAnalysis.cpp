@@ -39,8 +39,11 @@ std::unordered_set<aig::NodeId> GraphAnalysis::fanoutCone(aig::NodeId start) con
 }
 
 std::vector<aig::NodeId> GraphAnalysis::dominatorsForWire(aig::WireRef target) const {
-    return target.valid() && target.inputPin < 2 ? outputPostdominators(target.destination)
-                                                : std::vector<aig::NodeId>{};
+    return target.valid() && target.destination < circuit_.nodes().size() &&
+                   circuit_.nodes()[target.destination].isLogic() &&
+                   target.inputPin < circuit_.nodes()[target.destination].inputLiterals().size()
+               ? outputPostdominators(target.destination)
+               : std::vector<aig::NodeId>{};
 }
 
 std::vector<aig::NodeId> GraphAnalysis::outputPostdominators(aig::NodeId start) const {
@@ -89,7 +92,7 @@ std::vector<aig::NodeId> GraphAnalysis::outputPostdominators(aig::NodeId start) 
     std::vector<aig::NodeId> out;
     if (postdomParents_[start] <= sink) {
         for (auto node = static_cast<std::size_t>(start); node != sink; node = postdomParents_[node]) {
-            if (circuit_.nodes()[node].isAnd()) {
+            if (circuit_.nodes()[node].isLogic()) {
                 out.push_back(static_cast<aig::NodeId>(node));
             }
         }

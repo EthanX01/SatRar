@@ -1,0 +1,6 @@
+run	mode	ranked	seed	limit_s	wall_s	gates_before	gates_after	saved	time_to_14_s	commits	cec_pairs	queries	search_s	projection_s	setup_s	preview_s	cec_s	shallow_s	deep_s	shallow_trials	deep_trials	opportunities	promoted	improved
+full_existing_seed1	full	False	1	30	28.432	30777	30763	14	28.3336	10	26	309	19.1673	6.4607	0.321324	0.0061857	4.72025	0	0	0	0	0	0	0
+tiered_seed1	tiered	True	1	30	28.339	30777	30757	20	23.094	10	26	280	18.8405	5.42865	0.865062	0.192093	4.75557	8.0412	0.440218	15139	1369	1139	191	0
+full_ranked_seed1	full	True	1	30	28.362	30777	30764	13		10	26	395	18.1037	5.98526	0.355385	0.503293	4.70318	0	0	0	0	0	0	0
+full_ranked_seed2	full	True	2	30	28.186	30777	30765	12		10	26	362	17.556	5.69835	0.289295	0.93192	4.53937	0	0	0	0	0	0	0
+tiered_seed2	tiered	True	2	30	27.431	30777	30762	15	27.3863	10	26	530	18.6093	7.07981	0.855164	0.0832619	4.15509	4.43539	0.475324	10050	1619	1241	257	0

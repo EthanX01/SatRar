@@ -1,6 +1,7 @@
 #pragma once
 
 #include "satrar/aig/Circuit.hpp"
+#include "satrar/aig/GateKind.hpp"
 
 #include <cstdint>
 #include <unordered_map>
@@ -8,8 +9,8 @@
 
 namespace satrar::solver {
 
-/// Immutable AND-inverter net compiled once from a circuit.
-/// Dense signal 0 is constant false. Every PI and AND output gets one dense id.
+/// Immutable gate net compiled once from a circuit.
+/// Dense signal 0 is constant false. Every PI and gate output gets one dense id.
 /// Several SolverSession objects may share one GateNet.
 class GateNet {
 public:
@@ -33,7 +34,9 @@ public:
         bool negated = false;
     };
     struct Gate {
+        aig::GateKind kind = aig::GateKind::And;
         std::uint32_t out = 0;
+        std::vector<Edge> inputs;
         Edge left;
         Edge right;
         aig::NodeId node = aig::kInvalidNodeId;

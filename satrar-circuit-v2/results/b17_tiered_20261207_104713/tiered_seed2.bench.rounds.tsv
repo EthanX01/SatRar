@@ -1,0 +1,11 @@
+round	policy	hop	target_gate	pin	polarity	alt_kind	attachment	alt_sources	gain	path_gain	deleted_gates	key	addition_cec	removal_cec
+1	lookahead2	1	P3_U3169	0	sa0	wire	P3_U3169	P3_U4872	2	3	P3_U3169,P3_U3457	3556,0,0,3556,w,16784	equivalent	equivalent
+1	lookahead2	2	P1_R2099_U138	1	sa1	gate	P1_R2099_U138	P1_R2099_U192,P1_R2099_U191,P1_R2099_U153	1	3	P1_R2099_U138,P1_R2099_U193,P1_R2099_U296	15750,1,1,15750,g,23250,24210,29854/	equivalent	equivalent
+2	lookahead2	1	P3_U3205	0	sa0	wire	P3_U3205	P3_U5384	2	3	P3_U3205,P3_U3634	3557,0,0,3557,w,19038	equivalent	equivalent
+2	lookahead2	2	P1_U7593	0	sa0	wire	P1_U7593	P1_U7541	1	3	P1_U7593	18644,0,0,18644,w,37236	equivalent	equivalent
+3	lookahead2	1	P1_U7507	0	sa0	gate	P1_U7507	P1_U7493,P1_U4067	1	2	P1_U3759,P1_U7507	11147,0,0,11147,g,21396,22168/	equivalent	equivalent
+3	lookahead2	2	P1_U3761	1	sa1	wire	P1_U3761	P1_U7502	1	2	P1_U3761,satrar_gate_32232	11676,1,1,11676,w,36650	equivalent	equivalent
+4	lookahead2	1	P2_R2238_U10	0	sa0	wire	P2_R2238_U10	P2_U3308	1	3	P2_R2238_U10	3157,0,0,3157,w,3174	equivalent	equivalent
+4	lookahead2	2	P3_ADD_441_U182	1	sa0	wire	P3_ADD_441_U182	P3_ADD_476_U182	2	3	P3_ADD_441_U182,P3_ADD_441_U21	14086,1,0,14086,w,28068	equivalent	equivalent
+5	lookahead2	1	P3_ADD_476_U182	1	sa0	wire	P3_ADD_476_U182	P3_ADD_541_U182	2	4	P3_ADD_476_U182,P3_ADD_476_U21	14034,1,0,14034,w,28132	equivalent	equivalent
+5	lookahead2	2	P3_ADD_476_U101	0	sa1	wire	P3_ADD_476_U22	P3_ADD_541_U22	2	4	P3_ADD_476_U101,P3_ADD_476_U22	13721,0,1,14033,w,28130	equivalent	equivalent

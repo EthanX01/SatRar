@@ -33,9 +33,10 @@ int main() {
     const auto found = engine.run();
     CHECK(!found.empty());
     const satrar::rar::RarVerifier verifier;
+    const auto verified = verifier.verifyAll(circuit, found, 10);
+    CHECK(verified.size() == found.size());
     std::size_t accepted = 0;
-    for (const auto& alt : found) {
-        const auto result = verifier.verify(circuit, alt, 10);
+    for (const auto& result : verified) {
         CHECK(result.acceptance == satrar::rar::RarAcceptance::Accepted);
         CHECK(result.addition.verdict == satrar::rar::EquivalenceVerdict::Equivalent);
         CHECK(result.removal && result.removal->verdict == satrar::rar::EquivalenceVerdict::Equivalent);

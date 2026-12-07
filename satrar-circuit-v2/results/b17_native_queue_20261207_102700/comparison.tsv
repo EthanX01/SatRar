@@ -1,0 +1,6 @@
+run	policy	batch1	limit_s	wall_s	gates_before	gates_after	saved	commits	cec_pairs	queries	wire_previews	gate_previews	search_s	preview_s	cec_s
+calibration_30	greedy	30	12	10.830	30777	30772	5	3	10	97	63	188	6.48145	0.0054459	2.10941
+calibration_100	greedy	100	12	10.810	30777	30773	4	2	7	154	88	182	7.70534	0.005649	1.59702
+calibration_256	greedy	256	12	10.773	30777	30773	4	2	7	157	92	186	7.84629	0.0059281	1.44361
+greedy_30s	greedy	30	30	28.084	30777	30769	8	6	19	250	232	535	21.106	0.0154779	3.76406
+lookahead2_30s	lookahead2	30	30	27.210	30777	30763	14	10	26	359	161	614	19.2204	0.014048	4.09822

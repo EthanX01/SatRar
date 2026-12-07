@@ -1,0 +1,36 @@
+# EdaLab project instructions
+
+Open the repository root in Codex, Cursor, and Antigravity. Read this file at the start of each task. Check `git status --short --branch` and `git rev-parse --short HEAD` before editing. Preserve existing edits and report any overlap with the assigned scope.
+
+## SatRAR implementation and verification
+
+Apply this section to every SatRAR code, test, or experiment change. The active line is `satrar-circuit-v2` on branch `satrar-v4`.
+
+- Put new work in `satrar-circuit-v2`. Leave `satrar-v3` and `satrar-cpp` unchanged unless the user explicitly asks for those trees.
+- Search, mandatory assignments, and redundancy reasoning go through the gate-native solver: `GateNet`, `SolverSession`, and `GateRules`. Do not add a CNF encoder, MiniSat, or CaDiCaL path for that reasoning.
+- `GateRules` is the propagation model. Each combinational gate has its own rule: AND, NAND, OR, NOR, XOR, XNOR, NOT, and BUF. Extend a gate by adding its rule and an exhaustive truth-table check. Do not replace a gate with an AIG rewrite and call that the solver.
+- Equivalence confirmation stays ABC `&cec` in `EquivalenceChecker`. A candidate is accepted only when ABC reports that the networks are equivalent. A counterexample must replay to a different output before it is rejected.
+- `rar_search` enumerates alternatives for one pin on the current circuit. An optimizer that rewrites and searches again is a separate command. Do not turn the one-pin enumeration into that loop unless the user asks for the optimizer.
+- Only commit an optimizer path after its addition and removal pass ABC `&cec` at each step. Check the final BENCH after reloading it against the original circuit. Preserve ordered PI and PO interfaces, DFF `(Q, D)` correspondence and next-state output mapping. A timeout, unavailable backend, or unusable result gives no equivalence proof. Keep the last certified checkpoint.
+- Keep native BENCH gate counts and DFF counts distinct. Count native combinational gates after round-trip serialization. Use MFFC, reference counts, and lookahead scores to rank candidates. Compute mandatory assignments and redundancy evidence in the corresponding gate-native revision and fault context. Projection cache reuse is limited to a single immutable revision and the same dominator output and stuck-at polarity.
+- Report native gate counts, original and result paths, input hash, Git revision, machine, toolchain and ABC version, flags, seed, budget, and verification status for comparison runs. Use the same host and run timing comparisons sequentially. Mark skipped tests and timeouts explicitly.
+
+## Git and cross-tool handoff
+
+- `satrar-v4` is the SatRAR integration branch. Base new tasks on its latest verified commit and use `work/<topic>` branches. Use one writer per worktree. Use a separate Git worktree and build directory for concurrent edits.
+- Fetch at session start and at each device or AI handoff. Update the active branch by fast-forward when the intended upstream can be fast-forwarded. Review divergence before integrating it. Commit scoped changes at a verified milestone and before switching devices. Publish the topic branch when authorized and record the exact commit and validation state. Merge to `satrar-v4` after review and applicable tests pass.
+- This file holds durable repository rules. Update it in the same change that alters an invariant, supported workflow, or verification requirement. Review it at every project milestone and at least every two weeks during active work. Put changing priorities in the roadmap and run-specific state in the handoff note or PR. Write short, scoped, testable rules in UTF-8 with repository-relative paths and state the required verification.
+- Read [Git workflow](docs/GIT_WORKFLOW.md) for checkout, build, branch, and handoff commands. Read the [optimization roadmap](satrar-circuit-v2/docs/OPTIMIZATION_ROADMAP.md) before starting an optimization. On macOS, the current non-Windows ABC launcher is a stub. Use Windows for certified optimizer results until the native macOS validation checks pass.
+
+# Paper review guidance
+
+Apply these instructions only when creating or revising a paper review in this workspace. For unrelated work, ignore this section. The detailed workflow and acceptance checks live in `paper_review_template/PAPER_REVIEW_GUIDE.md`; keep that guide and the LaTeX template aligned.
+
+- Start new reviews with `.\paper_review_template\review_tool.cmd new "<Paper Title>" "<output folder>"` from the workspace root. This creates a named `.tex` file, a `figures/` folder, and a per-paper evidence worksheet without overwriting existing files.
+- Name each review source `Paper_Review_<Paper_Title_With_Underscores>.tex`.
+- Preserve this section order: Paper Summary (Problem, Related Work, Methodology, Result/Contribution); Core Contributions and Critical Evaluation; Figure Analysis; Strengths and Weaknesses; Terminology and Important Concepts; Earlier Systems and Comparison; Key Takeaway; Source. Optional method or experiment catalogs may go between Core Contributions and Figure Analysis.
+- Write in simple, direct English. Aim for about 300 words across the four-part summary.
+- Include an actual source figure whenever it is available. Explain its goal/setup, result, and what it supports and does not support; preserve readable labels and caption context. If no figure is available in the supplied source, explain that in Figure Analysis.
+- Ground factual claims in the supplied paper and record the page, section, table, or figure in `review_evidence.md`. Distinguish author statements, measured results, and review interpretation. Do not invent results, citations, or architecture details.
+- In terminology notes and comparisons, explain earlier architectures only to the level the paper supports. Explicitly mark systems the paper only names.
+- Keep strengths and weaknesses concrete, concise, and supported by the paper. Before delivery, run `.\paper_review_template\review_tool.cmd check "<review .tex>"` and compile/inspect the review PDF.

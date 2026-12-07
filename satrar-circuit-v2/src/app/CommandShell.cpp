@@ -1,12 +1,14 @@
 #include "satrar/app/CommandShell.hpp"
 
 #include "satrar/aig/AagParser.hpp"
+#include "satrar/aig/BenchParser.hpp"
 #include "satrar/rar/ExportAag.hpp"
 #include "satrar/rar/RarVerifier.hpp"
 #include "satrar/rar/SatRarEngine.hpp"
 #include "satrar/solver/SolverSession.hpp"
 
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <iomanip>
 #include <limits>
@@ -69,10 +71,10 @@ std::uint32_t readTimeout(std::istringstream& rest) {
     return seconds;
 }
 
-aig::NodeId andNode(const aig::Circuit& circuit, std::uint32_t var) {
+aig::NodeId logicNode(const aig::Circuit& circuit, std::uint32_t var) {
     const auto id = circuit.findNodeByAigVar(var);
-    if (id == aig::kInvalidNodeId || !circuit.nodes()[id].isAnd()) {
-        throw std::invalid_argument("AIG variable " + std::to_string(var) + " is not an AND gate");
+    if (id == aig::kInvalidNodeId || !circuit.nodes()[id].isLogic()) {
+        throw std::invalid_argument("variable " + std::to_string(var) + " is not a gate");
     }
     return id;
 }
@@ -82,7 +84,7 @@ analysis::DominatorOutputFault readOutputFault(const aig::Circuit& circuit, std:
     if (!(rest >> var >> stuck)) {
         throw std::invalid_argument("usage: dom <var> <sa0|sa1>");
     }
-    return {andNode(circuit, parseInteger<std::uint32_t>(var, "AIG variable")), parseStuck(stuck)};
+    return {logicNode(circuit, parseInteger<std::uint32_t>(var, "gate variable")), parseStuck(stuck)};
 }
 
 void printTarget(std::ostream& out, const aig::Circuit& circuit, analysis::PinFault fault) {
@@ -168,7 +170,7 @@ CommandShell::CommandShell(std::istream& in, std::ostream& out, std::ostream& er
     : in_(in), out_(out), err_(err) {}
 
 void CommandShell::printHelp() const {
-    out_ << "read <aag>                         Load a circuit; quote paths with spaces.\n"
+    out_ << "read <aag|bench>                  Load a circuit; quote paths with spaces.\n"
             "fault_ma pin <var> <pin> <sa0|sa1> [signed trials...]\n"
             "fault_ma dom <var> <sa0|sa1> [signed trials...]\n"
             "rar_search <var> <pin> <sa0|sa1> [mode]  List alternatives.\n"
@@ -216,7 +218,7 @@ bool CommandShell::executeLine(const std::string& line) {
         } else if (command == "read") {
             std::string path;
             if (!(input >> std::quoted(path, '"', '\0')) || path.empty()) {
-                throw std::invalid_argument("usage: read <aag>");
+                throw std::invalid_argument("usage: read <aag|bench>");
             }
             requireEnd(input);
             return commandRead(path);
@@ -242,11 +244,24 @@ bool CommandShell::executeLine(const std::string& line) {
 }
 
 bool CommandShell::commandRead(const std::string& path) {
-    context_ = std::make_unique<analysis::FaultContext>(aig::AagParser::parseFile(path));
+    const auto suffix = path.size() >= 6 ? path.substr(path.size() - 6) : std::string{};
+    std::string folded = suffix;
+    for (char& ch : folded) {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    const auto circuit = folded == ".bench" ? aig::BenchParser::parseFile(path) : aig::AagParser::parseFile(path);
+    context_ = std::make_unique<analysis::FaultContext>(circuit);
     candidates_.clear();
     const auto stats = context_->circuit().stats();
-    out_ << "read pi=" << stats.primaryInputs << " po=" << stats.primaryOutputs
-         << " and=" << stats.andGates << " wires=" << stats.wires << '\n';
+    out_ << "read pi=" << stats.primaryInputs << " po=" << stats.primaryOutputs << " gates=" << stats.gateCount()
+         << " wires=" << stats.wires << '\n';
+    out_ << "gates";
+    for (std::size_t kind = 0; kind < stats.gatesByKind.size(); ++kind) {
+        if (stats.gatesByKind[kind] == 0) continue;
+        out_ << ' ' << aig::gateKindName(static_cast<aig::GateKind>(kind)) << '=' << stats.gatesByKind[kind];
+    }
+    if (stats.flipFlops != 0) out_ << " dff=" << stats.flipFlops;
+    out_ << '\n';
     return true;
 }
 
@@ -268,10 +283,10 @@ analysis::PinFault CommandShell::parsePin(std::istringstream& rest) const {
         throw std::invalid_argument("usage: pin <var> <pin> <sa0|sa1>");
     }
     const auto index = parseInteger<unsigned>(pin, "pin");
-    if (index > 1) {
-        throw std::invalid_argument("pin must be 0 or 1");
+    const auto node = logicNode(context_->circuit(), parseInteger<std::uint32_t>(var, "gate variable"));
+    if (index >= context_->circuit().nodes()[node].inputLiterals().size()) {
+        throw std::invalid_argument("pin is out of range for this gate");
     }
-    const auto node = andNode(context_->circuit(), parseInteger<std::uint32_t>(var, "AIG variable"));
     return analysis::PinFault{{node, static_cast<std::uint8_t>(index)}, parseStuck(stuck)};
 }
 
@@ -354,12 +369,14 @@ void CommandShell::commandRar(const std::string& command, std::istringstream& re
          << '\n';
     const bool verify = command == "rar_verify";
     const rar::RarVerifier verifier;
+    const auto verified = verify ? verifier.verifyAll(circuit, candidates_, seconds)
+                                 : std::vector<rar::RarVerificationResult>{};
     std::size_t accepted = 0;
     std::size_t rejected = 0;
     for (std::size_t i = 0; i < candidates_.size(); ++i) {
         out_ << "cand id=" << i << " key=" << rar::canonicalKey(circuit, candidates_[i]);
         if (verify) {
-            const auto result = verifier.verify(circuit, candidates_[i], seconds);
+            const auto& result = verified[i];
             out_ << " cec=" << rar::rarAcceptanceName(result.acceptance);
             accepted += result.acceptance == rar::RarAcceptance::Accepted;
             rejected += result.acceptance == rar::RarAcceptance::Rejected;

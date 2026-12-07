@@ -6,6 +6,12 @@
 namespace satrar::aig {
 
 void AagWriter::write(const Circuit& circuit, std::ostream& out) {
+    for (const Node& node : circuit.nodes()) {
+        if (node.isLogic() && !node.isAnd()) {
+            write(circuit.strashToAig(), out);
+            return;
+        }
+    }
     circuit.validate();
     const CircuitStats st = circuit.stats();
     out << "aag " << st.maxAigVar << ' ' << st.primaryInputs << " 0 " << st.primaryOutputs << ' '
