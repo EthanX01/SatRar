@@ -29,4 +29,5 @@ round	policy	hop	target_gate	pin	polarity	alt_kind	attachment	alt_sources	gain	p
 14	lookahead2	2	P3_ADD_541_U103	0	sa1	wire	P3_ADD_541_U26	P3_ADD_515_U26	2	4	P3_ADD_541_U103,P3_ADD_541_U26	15445,0,1,15815,w,31802	equivalent	equivalent	shallow
 15	lookahead2	1	P3_ADD_441_U178	1	sa0	wire	P3_ADD_441_U178	P3_ADD_536_U178	2	4	P3_ADD_441_U178,P3_ADD_441_U25	15912,1,0,15912,w,32268	equivalent	equivalent	shallow
 15	lookahead2	2	P3_ADD_441_U103	0	sa1	wire	P3_ADD_441_U26	P3_ADD_515_U26	2	4	P3_ADD_441_U103,P3_ADD_441_U26	15466,0,1,15911,w,31802	equivalent	equivalent	shallow
-16	lookahead2	1	P3_ADD_515_U26	1	sa0	wire	P3_ADD_515_U26	P3_ADD_536_U26	2	2	P3_ADD_515_U103,P3_ADD_515_U26	15901,1,0,15901,w,32266	equivalent	equivalent	shallow
+16	lookahead2	1	P3_ADD_515_U26	1	sa0	wire	P3_ADD_515_U26	P3_ADD_536_U26	2	4	P3_ADD_515_U103,P3_ADD_515_U26	15901,1,0,15901,w,32266	equivalent	equivalent	shallow
+16	lookahead2	2	P3_ADD_558_U137	1	sa0	wire	P3_ADD_558_U137	P3_ADD_526_U149	2	4	P3_ADD_558_U137,P3_ADD_558_U14	10065,1,0,10065,w,12188	equivalent	equivalent	shallow

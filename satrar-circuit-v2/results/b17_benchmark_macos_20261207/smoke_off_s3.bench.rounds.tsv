@@ -13,4 +13,5 @@ round	policy	hop	target_gate	pin	polarity	alt_kind	attachment	alt_sources	gain	p
 6	lookahead2	2	P3_ADD_526_U48	0	sa0	wire	P3_ADD_526_U48	P3_ADD_531_U61	2	5	P3_ADD_526_U48,P3_ADD_526_U94	18453,0,0,18453,w,58630	equivalent	equivalent	shallow
 7	lookahead2	1	P3_ADD_526_U165	0	sa0	wire	P3_ADD_526_U165	P3_ADD_531_U153	2	4	P3_ADD_526_U165,P3_ADD_526_U44	18455,0,0,18455,w,57812	equivalent	equivalent	shallow
 7	lookahead2	2	P3_ADD_526_U122	0	sa1	wire	P3_ADD_526_U101	P3_ADD_531_U59	2	4	P3_ADD_526_U101,P3_ADD_526_U122	18118,0,1,18454,w,57810	equivalent	equivalent	shallow
-8	lookahead2	1	P3_ADD_526_U164	0	sa0	wire	P3_ADD_526_U164	P3_ADD_531_U151	3	3	P3_ADD_526_U131,P3_ADD_526_U164,P3_ADD_526_U45	19172,0,0,19172,w,58632	equivalent	equivalent	shallow
+8	lookahead2	1	P3_ADD_526_U164	0	sa0	wire	P3_ADD_526_U164	P3_ADD_531_U151	3	4	P3_ADD_526_U131,P3_ADD_526_U164,P3_ADD_526_U45	19172,0,0,19172,w,58632	equivalent	equivalent	shallow
+8	lookahead2	2	P3_ADD_526_U163	0	sa0	wire	P3_ADD_526_U163	P3_ADD_531_U150	1	4	P3_ADD_526_U163	18804,0,0,18804,w,58212	equivalent	equivalent	shallow

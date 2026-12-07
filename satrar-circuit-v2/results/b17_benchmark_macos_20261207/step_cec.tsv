@@ -57,6 +57,7 @@ smoke_off_s3	smoke_off	3	18453,0,0,18453,w,58630	equivalent	equivalent
 smoke_off_s3	smoke_off	3	18455,0,0,18455,w,57812	equivalent	equivalent
 smoke_off_s3	smoke_off	3	18118,0,1,18454,w,57810	equivalent	equivalent
 smoke_off_s3	smoke_off	3	19172,0,0,19172,w,58632	equivalent	equivalent
+smoke_off_s3	smoke_off	3	18804,0,0,18804,w,58212	equivalent	equivalent
 smoke_on_s1	smoke_on	1	3556,0,0,3556,w,16784	equivalent	equivalent
 smoke_on_s1	smoke_on	1	8392,0,0,8392,w,22838	equivalent	equivalent
 smoke_on_s1	smoke_on	1	3557,0,0,3557,w,19038	equivalent	equivalent
@@ -77,6 +78,7 @@ smoke_on_s1	smoke_on	1	15007,1,0,15007,w,19990	equivalent	equivalent
 smoke_on_s1	smoke_on	1	12212,0,0,12212,w,15784	equivalent	equivalent
 smoke_on_s1	smoke_on	1	12211,1,0,12211,w,15782	equivalent	equivalent
 smoke_on_s1	smoke_on	1	11228,0,0,11228,w,12184	equivalent	equivalent
+smoke_on_s1	smoke_on	1	11229,0,0,11229,w,15786	equivalent	equivalent
 smoke_on_s2	smoke_on	2	3556,0,0,3556,w,16784	equivalent	equivalent
 smoke_on_s2	smoke_on	2	18406,1,1,18406,w,36806	equivalent	equivalent
 smoke_on_s2	smoke_on	2	4736,1,0,4736,w,9264	equivalent	equivalent
@@ -97,6 +99,8 @@ smoke_on_s2	smoke_on	2	1555,0,1,10969,w,35398	equivalent	equivalent
 smoke_on_s2	smoke_on	2	10389,0,0,10389,w,20776	equivalent	equivalent
 smoke_on_s2	smoke_on	2	13514,1,0,13514,g,638,25996/	equivalent	equivalent
 smoke_on_s2	smoke_on	2	13002,0,0,13002,w,27034	equivalent	equivalent
+smoke_on_s2	smoke_on	2	4735,1,0,4735,w,4024	equivalent	equivalent
+smoke_on_s2	smoke_on	2	22907,0,0,22907,w,45816	equivalent	equivalent
 smoke_on_s3	smoke_on	3	3556,0,0,3556,w,16784	equivalent	equivalent
 smoke_on_s3	smoke_on	3	17027,0,0,17027,w,24364	equivalent	equivalent
 smoke_on_s3	smoke_on	3	12182,0,0,12182,w,34086	equivalent	equivalent
@@ -113,6 +117,7 @@ smoke_on_s3	smoke_on	3	15811,1,0,15811,w,31830	equivalent	equivalent
 smoke_on_s3	smoke_on	3	15439,0,1,15810,w,31828	equivalent	equivalent
 smoke_on_s3	smoke_on	3	15915,1,0,15915,w,31842	equivalent	equivalent
 smoke_on_s3	smoke_on	3	15469,0,1,15914,w,31840	equivalent	equivalent
+smoke_on_s3	smoke_on	3	15921,1,0,15921,w,31848	equivalent	equivalent
 standard_off_s1	standard_off	1	3556,0,0,3556,w,16784	equivalent	equivalent
 standard_off_s1	standard_off	1	18260,0,0,18260,g,7956,9440,35904/	equivalent	equivalent
 standard_off_s1	standard_off	1	3557,0,0,3557,w,19038	equivalent	equivalent
@@ -150,6 +155,9 @@ standard_off_s1	standard_off	1	13425,1,0,13425,w,19996	equivalent	equivalent
 standard_off_s1	standard_off	1	9998,0,0,9998,w,26742	equivalent	equivalent
 standard_off_s1	standard_off	1	13371,1,0,13371,w,26772	equivalent	equivalent
 standard_off_s1	standard_off	1	12837,0,1,13370,w,15780	equivalent	equivalent
+standard_off_s1	standard_off	1	13386,1,0,13386,w,26778	equivalent	equivalent
+standard_off_s1	standard_off	1	12855,0,1,13385,w,15780	equivalent	equivalent
+standard_off_s1	standard_off	1	13389,1,0,13389,w,26838	equivalent	equivalent
 standard_off_s2	standard_off	2	3557,0,0,3557,w,19038	equivalent	equivalent
 standard_off_s2	standard_off	2	4736,1,0,4736,w,9264	equivalent	equivalent
 standard_off_s2	standard_off	2	4632,0,0,4632,w,9296	equivalent	equivalent
@@ -188,6 +196,8 @@ standard_off_s2	standard_off	2	10008,0,0,10008,w,20070	equivalent	equivalent
 standard_off_s2	standard_off	2	31117,0,0,31206,g,1252,10076/	equivalent	equivalent
 standard_off_s2	standard_off	2	10035,1,0,10035,w,20098	equivalent	equivalent
 standard_off_s2	standard_off	2	10049,0,0,10049,w,20114	equivalent	equivalent
+standard_off_s2	standard_off	2	10034,1,0,10034,w,20096	equivalent	equivalent
+standard_off_s2	standard_off	2	10048,0,0,10048,w,20112	equivalent	equivalent
 standard_off_s3	standard_off	3	3557,0,0,3557,w,19038	equivalent	equivalent
 standard_off_s3	standard_off	3	2462,0,1,30419,w,41594	equivalent	equivalent
 standard_off_s3	standard_off	3	20797,0,0,20797,w,60814	equivalent	equivalent
@@ -219,6 +229,7 @@ standard_off_s3	standard_off	3	15445,0,1,15815,w,31802	equivalent	equivalent
 standard_off_s3	standard_off	3	15912,1,0,15912,w,32268	equivalent	equivalent
 standard_off_s3	standard_off	3	15466,0,1,15911,w,31802	equivalent	equivalent
 standard_off_s3	standard_off	3	15901,1,0,15901,w,32266	equivalent	equivalent
+standard_off_s3	standard_off	3	10065,1,0,10065,w,12188	equivalent	equivalent
 standard_on_s1	standard_on	1	3556,0,0,3556,w,16784	equivalent	equivalent
 standard_on_s1	standard_on	1	8392,0,0,8392,w,22838	equivalent	equivalent
 standard_on_s1	standard_on	1	3557,0,0,3557,w,19038	equivalent	equivalent
@@ -337,3 +348,4 @@ standard_on_s3	standard_on	3	15816,1,0,15816,w,31824	equivalent	equivalent
 standard_on_s3	standard_on	3	10065,1,0,10065,w,12188	equivalent	equivalent
 standard_on_s3	standard_on	3	10064,1,0,10064,w,12186	equivalent	equivalent
 standard_on_s3	standard_on	3	30977,1,0,30977,w,61252	equivalent	equivalent
+standard_on_s3	standard_on	3	11261,1,0,11261,w,15786	equivalent	equivalent

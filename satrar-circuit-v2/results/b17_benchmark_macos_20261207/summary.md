@@ -2,34 +2,36 @@
 
 ## Environment & Provenance
 - **Host**: `macOS-26.4-arm64-arm-64bit-Mach-O` (`arm64`, `EthandeMac-mini-295.local`, CPUs: `10`)
-- **Git**: `work/b17-benchmark-runner` @ `6944304b98b96a5cb1b84b9b3bb184b213d0f8f2` (tracked dirty: `True`)
-- **Toolchain**: `Apple clang version 21.0.0 (clang-2100.0.123.102)`
-- **ABC**: `/opt/homebrew/Cellar/yosys/0.68/bin/yosys-abc` (`Yosys 0.68+post (git sha1 c12172fbae8af5e20f6fb52e3d4e92d56ed587b6, Release, AppleClang clang++ 21.0.0.21000101) | ======== ABC command line "quit"`)
-- **Input**: `/Users/ethan/Desktop/EdaLab/satrar-cpp/benchmarks/inputs/itc99/b17.bench` (SHA-256: `3f9988a68c70a80915134c68b9e63e5b74cbb4ed468aaf9e339639b2dafbf2ec`, native gates: `30777`, DFF: `1415`)
+- **Git**: `work/b17-benchmark-runner` @ `d7ee8421e0b5eeb6ce5513cc9f9ce137e30ea779` (tracked dirty: `False`)
+- **Toolchain**: `Apple clang version 21.0.0 (clang-2100.0.123.102)` (`build_type=Release`, `generator=Ninja`)
+- **ABC**: `/opt/homebrew/Cellar/yosys/0.68/bin/yosys-abc` (`Yosys 0.68+post (git sha1 c12172fbae8af5e20f6fb52e3d4e92d56ed587b6, Release, AppleClang clang++ 21.0.0.21000101) | UC Berkeley, ABC 1.01 (compiled Aug  5 2026 05:43:12)`)
+- **Input**: `satrar-cpp/benchmarks/inputs/itc99/b17.bench` (SHA-256: `3f9988a68c70a80915134c68b9e63e5b74cbb4ed468aaf9e339639b2dafbf2ec`, native gates: `30777`, DFF: `1415`)
 - **Seeds**: `[1, 2, 3]` (executed sequentially on one host)
+
+> **Timing note**: Phase timers overlap hierarchically and are **not** additive. `search_s` includes `projection_s`, `setup_s`, `shallow_s`, `deep_s`, and hop-2 search; `lookahead_s` includes hop-2 search plus speculative `revision_rebuild_s`; `checkpoint_s = serialize_s + checkpoint_cec_s`; `cec_s = move_cec_s + checkpoint_cec_s`.
 
 ## Per-Run Results
 
-| Run | Seed | Limit(s) | Wall(s) | Status | Gates | Saved | Moves | Queries | Queries/s | Search(s) | Projection(s) | Lookahead(s) | Rebuild(s) | Serialize(s) | CEC(s) | Disk Verify |
-|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| smoke_off | 1 | 30 | 27.382 | CertifiedImprovement | 30777 -> 30734 | 43 | 22 | 1631 | 59.57 | 21.8665 | 5.1284 | 14.2220 | 1.1029 | 0.5277 | 2.7488 | ok |
-| smoke_off | 2 | 30 | 27.259 | CertifiedImprovement | 30777 -> 30734 | 43 | 21 | 1579 | 57.93 | 21.9729 | 4.4764 | 14.2064 | 1.0648 | 0.5276 | 2.6270 | ok |
-| smoke_off | 3 | 30 | 27.248 | CertifiedImprovement | 30777 -> 30742 | 35 | 15 | 1126 | 41.32 | 22.8866 | 5.2925 | 15.6109 | 0.7616 | 0.4133 | 1.9332 | ok |
-| smoke_on | 1 | 30 | 27.349 | CertifiedImprovement | 30777 -> 30740 | 37 | 20 | 1555 | 56.86 | 22.0783 | 5.7921 | 14.4495 | 1.0779 | 0.4822 | 2.5998 | ok |
-| smoke_on | 2 | 30 | 27.015 | CertifiedImprovement | 30777 -> 30739 | 38 | 20 | 1570 | 58.12 | 21.5319 | 5.2687 | 13.6664 | 1.1651 | 0.5281 | 2.7687 | ok |
-| smoke_on | 3 | 30 | 27.404 | CertifiedImprovement | 30777 -> 30744 | 33 | 16 | 1223 | 44.63 | 22.9402 | 5.5241 | 15.3140 | 0.8936 | 0.4350 | 2.0804 | ok |
-| standard_off | 1 | 60 | 57.683 | CertifiedImprovement | 30777 -> 30703 | 74 | 37 | 2947 | 51.09 | 47.2176 | 9.5770 | 31.2123 | 2.1505 | 0.9924 | 5.1763 | ok |
-| standard_off | 2 | 60 | 57.401 | CertifiedImprovement | 30777 -> 30697 | 80 | 38 | 2872 | 50.03 | 47.1869 | 9.6189 | 30.2694 | 2.0423 | 0.9223 | 4.8967 | ok |
-| standard_off | 3 | 60 | 57.253 | CertifiedImprovement | 30777 -> 30710 | 67 | 31 | 2369 | 41.38 | 48.6343 | 10.0223 | 32.2444 | 1.6290 | 0.7615 | 3.8637 | ok |
-| standard_on | 1 | 60 | 57.401 | CertifiedImprovement | 30777 -> 30696 | 81 | 42 | 3203 | 55.80 | 46.7369 | 10.8869 | 29.9778 | 2.2280 | 0.9668 | 5.4236 | ok |
-| standard_on | 2 | 60 | 57.315 | CertifiedImprovement | 30777 -> 30693 | 84 | 42 | 3276 | 57.16 | 46.4386 | 10.5958 | 29.7294 | 2.2265 | 0.9779 | 5.5259 | ok |
-| standard_on | 3 | 60 | 57.403 | CertifiedImprovement | 30777 -> 30708 | 69 | 34 | 2639 | 45.97 | 48.5489 | 10.0657 | 31.7942 | 1.7994 | 0.7897 | 4.2562 | ok |
+| Run | Seed | Limit(s) | Wall(s) | Status | Gates | Saved | Moves | Zero Res/Com | Queries | Queries/s | Search(s) | Projection(s) | Lookahead(s) | Rebuild(s) | Serialize(s) | CEC(s) | Disk Verify |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| smoke_off | 1 | 30 | 27.366 | CertifiedImprovement | 30777 -> 30734 | 43 | 22 | 0/0 | 1676 | 61.24 | 22.0275 | 5.0195 | 14.6580 | 1.0795 | 0.4961 | 2.6625 | ok |
+| smoke_off | 2 | 30 | 27.247 | CertifiedImprovement | 30777 -> 30734 | 43 | 21 | 0/0 | 1599 | 58.69 | 22.0196 | 4.3794 | 13.9487 | 1.0387 | 0.5249 | 2.6174 | ok |
+| smoke_off | 3 | 30 | 27.362 | CertifiedImprovement | 30777 -> 30741 | 36 | 16 | 0/0 | 1160 | 42.39 | 23.0284 | 5.2195 | 15.5349 | 0.7838 | 0.3763 | 1.9239 | ok |
+| smoke_on | 1 | 30 | 27.273 | CertifiedImprovement | 30777 -> 30737 | 40 | 21 | 10/0 | 1578 | 57.86 | 21.9008 | 5.6319 | 13.9605 | 1.0508 | 0.5365 | 2.6748 | ok |
+| smoke_on | 2 | 30 | 27.394 | CertifiedImprovement | 30777 -> 30736 | 41 | 22 | 11/0 | 1699 | 62.02 | 21.9166 | 5.2973 | 13.8610 | 1.1629 | 0.5274 | 2.7917 | ok |
+| smoke_on | 3 | 30 | 27.258 | CertifiedImprovement | 30777 -> 30742 | 35 | 17 | 8/0 | 1273 | 46.70 | 22.8007 | 5.3339 | 14.9429 | 0.8376 | 0.4323 | 2.1503 | ok |
+| standard_off | 1 | 60 | 57.254 | CertifiedImprovement | 30777 -> 30697 | 80 | 40 | 0/0 | 3141 | 54.86 | 47.0011 | 9.2419 | 31.0704 | 2.0995 | 0.9543 | 5.0830 | ok |
+| standard_off | 2 | 60 | 57.392 | CertifiedImprovement | 30777 -> 30693 | 84 | 40 | 0/0 | 3037 | 52.92 | 47.2857 | 9.5005 | 30.6593 | 2.0560 | 0.9183 | 4.9486 | ok |
+| standard_off | 3 | 60 | 57.373 | CertifiedImprovement | 30777 -> 30708 | 69 | 32 | 0/0 | 2444 | 42.60 | 48.7368 | 9.9040 | 32.3663 | 1.6369 | 0.7373 | 3.8673 | ok |
+| standard_on | 1 | 60 | 57.343 | CertifiedImprovement | 30777 -> 30696 | 81 | 42 | 21/2 | 3276 | 57.13 | 46.9184 | 10.8583 | 30.3788 | 2.1810 | 0.9734 | 5.2634 | ok |
+| standard_on | 2 | 60 | 57.015 | CertifiedImprovement | 30777 -> 30693 | 84 | 42 | 21/0 | 3280 | 57.53 | 46.2975 | 10.4837 | 29.5480 | 2.1931 | 0.9633 | 5.4531 | ok |
+| standard_on | 3 | 60 | 57.265 | CertifiedImprovement | 30777 -> 30706 | 71 | 35 | 18/1 | 2712 | 47.36 | 48.2545 | 9.9607 | 31.2992 | 1.8403 | 0.8275 | 4.3554 | ok |
 
 ## Per-Configuration Aggregates
 
-| Config | Limit(s) | Runs | Mean Saved | Min/Max Saved | Mean Queries/s | Mean Search(s) | Mean Projection(s) | Mean Lookahead(s) | Mean CEC(s) | Mean Serialize(s) |
-|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
-| smoke_off | 30 | 3 | 40.33 | 35 / 43 | 52.94 | 22.24 | 4.97 | 14.68 | 2.44 | 0.49 |
-| smoke_on | 30 | 3 | 36.00 | 33 / 38 | 53.20 | 22.18 | 5.53 | 14.48 | 2.48 | 0.48 |
-| standard_off | 60 | 3 | 73.67 | 67 / 80 | 47.50 | 47.68 | 9.74 | 31.24 | 4.65 | 0.89 |
-| standard_on | 60 | 3 | 78.00 | 69 / 84 | 52.98 | 47.24 | 10.52 | 30.50 | 5.07 | 0.91 |
+| Config | Limit(s) | Runs | Mean Saved | Min/Max Saved | Zero Res/Com | Mean Queries/s | Mean Search(s) | Mean Projection(s) | Mean Lookahead(s) | Mean CEC(s) | Mean Serialize(s) |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| smoke_off | 30 | 3 | 40.67 | 36 / 43 | 0/0 | 54.11 | 22.36 | 4.87 | 14.71 | 2.40 | 0.47 |
+| smoke_on | 30 | 3 | 38.67 | 35 / 41 | 29/0 | 55.53 | 22.21 | 5.42 | 14.25 | 2.54 | 0.50 |
+| standard_off | 60 | 3 | 77.67 | 69 / 84 | 0/0 | 50.13 | 47.67 | 9.55 | 31.37 | 4.63 | 0.87 |
+| standard_on | 60 | 3 | 78.67 | 71 / 84 | 60/3 | 54.01 | 47.16 | 10.43 | 30.41 | 5.02 | 0.92 |
