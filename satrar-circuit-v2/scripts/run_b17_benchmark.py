@@ -268,6 +268,14 @@ def build_suite(suite: str, include_focused: bool) -> List[RunConfig]:
             RunConfig("w3_off", limit_seconds=60, width=3, zero_lookahead=False),
             RunConfig("w4_off", limit_seconds=60, width=4, zero_lookahead=False),
         ]
+    if suite == "stage3-w1-ablation":
+        return [
+            RunConfig("greedy_tiered", limit_seconds=60, policy="greedy", width=1, zero_lookahead=False),
+            RunConfig("w1_off_tiered", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=False),
+            RunConfig("w1_off_shallow", limit_seconds=60, policy="lookahead2", gate_search="shallow-only", width=1, zero_lookahead=False),
+            RunConfig("w1_adaptive_zero", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True),
+            RunConfig("w1_fixed_zero", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=True),
+        ]
     if suite == "stage3-policy":
         return [
             RunConfig("baseline_off", limit_seconds=60, width=3, zero_lookahead=False),
@@ -507,7 +515,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run reproducible sequential satrar_v2 benchmarks.")
     parser.add_argument(
         "--suite",
-        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-policy", "stage3-focused"),
+        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-w1-ablation", "stage3-policy", "stage3-focused"),
         default="full",
         help="Benchmark suite to run (default: full = 30s smoke + 60s standard).",
     )
