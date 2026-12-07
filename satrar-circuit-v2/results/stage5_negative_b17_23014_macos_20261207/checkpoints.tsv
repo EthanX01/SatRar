@@ -1,0 +1,13 @@
+run	config	seed	limit_s	gate_count	cec	published	elapsed_s
+neg_0_s1	neg_0	1	180	23014	equivalent	1	0.108652
+neg_0_s1	neg_0	1	180	22992	equivalent	1	61.047100
+neg_0_s1	neg_0	1	180	22979	equivalent	1	134.582000
+neg_0_s1	neg_0	1	180	22977	equivalent	1	175.175000
+neg_m1_s1	neg_m1	1	180	23014	equivalent	1	0.112749
+neg_m1_s1	neg_m1	1	180	22996	equivalent	1	62.594200
+neg_m1_s1	neg_m1	1	180	22967	equivalent	1	123.512000
+neg_m1_s1	neg_m1	1	180	22948	equivalent	1	175.222000
+neg_m2_s1	neg_m2	1	180	23014	equivalent	1	0.111567
+neg_m2_s1	neg_m2	1	180	22993	equivalent	1	60.993900
+neg_m2_s1	neg_m2	1	180	22977	equivalent	1	134.644000
+neg_m2_s1	neg_m2	1	180	22957	equivalent	1	175.205000
