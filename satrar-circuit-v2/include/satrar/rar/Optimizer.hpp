@@ -23,6 +23,10 @@ struct OptimizeOptions {
     bool reserveZeroGainLookahead = true;
     /// Reserve a zero-gain first-step slot only when positive-gain moves are modest (best gain <= 1 or count < width).
     bool adaptiveZeroGainLookahead = false;
+    /// Restrict zero-gain lookahead hop-2 pins strictly to causally triggered/touched gates (no unrelated queue samples).
+    bool causalZeroLookahead = false;
+    /// Fallback lookahead floor for negative-gain first-step moves (0 disables; e.g. -1 or -2 only triggers when paths is empty).
+    int negativeLookaheadFloor = 0;
     /// Split remaining lookahead budget equally across remaining child slots instead of letting earlier positive children consume all time.
     bool equalLookaheadShare = false;
     /// Per-round search cap in seconds (hop-1 uses half of this budget under Lookahead2).

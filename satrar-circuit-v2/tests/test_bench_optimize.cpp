@@ -204,6 +204,21 @@ int main() {
     std::filesystem::remove(compactDest.string() + ".rounds.tsv");
     std::filesystem::remove(compactDest.string() + ".lookahead.tsv");
 
+    const auto negDest = std::filesystem::temp_directory_path() / ("satrar-v2-b01-neg-" + unique + ".bench");
+    periodicOpts.negativeLookaheadFloor = -2;
+    periodicOpts.causalZeroLookahead = true;
+    std::ostringstream negLog;
+    const auto neg = satrar::rar::optimizeCircuit(b01.clone(), periodicOpts, negLog, negDest.string());
+    CHECK(neg.status == "CertifiedImprovement");
+    CHECK(neg.gatesAfter < neg.gatesBefore);
+    CHECK(negLog.str().find("neg_gain_explored=") != std::string::npos);
+    const auto afterNeg = satrar::aig::BenchParser::parseFile(negDest.string());
+    CHECK(satrar::aig::BenchWriter::gateCount(afterNeg) == neg.gatesAfter);
+    CHECK(checker.check(b01, afterNeg, 30).verdict == satrar::rar::EquivalenceVerdict::Equivalent);
+    std::filesystem::remove(negDest);
+    std::filesystem::remove(negDest.string() + ".rounds.tsv");
+    std::filesystem::remove(negDest.string() + ".lookahead.tsv");
+
     std::filesystem::remove(destination);
     std::filesystem::remove(destination.string() + ".rounds.tsv");
     std::filesystem::remove(destination.string() + ".candidates.tsv");

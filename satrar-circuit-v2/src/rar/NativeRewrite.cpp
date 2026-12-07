@@ -332,6 +332,115 @@ std::size_t NativeRewrite::newlySingleUseGates() const {
     }));
 }
 
+int NativeRewrite::maxUnlockedMffc(int cap) const {
+    if (cap <= 0) return 0;
+    const auto baseCount = index_.refs_.size();
+    const auto isLogicNode = [&](NodeId id) {
+        return id >= baseCount || index_.circuit_.nodes()[id].isLogic();
+    };
+    const auto baseRefs = [&](NodeId id) -> NativeRewriteIndex::References {
+        const auto it = refs_.find(id);
+        if (it != refs_.end()) return it->second;
+        return id < baseCount ? index_.refs_[id] : NativeRewriteIndex::References{};
+    };
+    std::vector<NodeId> roots;
+    for (const auto& [id, refs] : refs_) {
+        if (removed_.count(id) != 0 || !isLogicNode(id) || refs.total != 1) continue;
+        if (id >= baseCount || index_.refs_[id].total > 1) {
+            roots.push_back(id);
+        }
+    }
+    if (roots.empty()) return 0;
+    int best = 0;
+    std::unordered_map<NodeId, NativeRewriteIndex::References> sim;
+    std::unordered_set<NodeId> dropped;
+    std::vector<NodeId> todo;
+    for (const auto root : roots) {
+        sim.clear();
+        dropped.clear();
+        todo.clear();
+        int gained = 0;
+        const auto rootRef = baseRefs(root);
+        if (rootRef.inverted > 0) ++gained;
+        dropped.insert(root);
+        todo.push_back(root);
+        while (!todo.empty() && gained < cap) {
+            const auto cur = todo.back();
+            todo.pop_back();
+            ++gained;
+            if (gained >= cap) break;
+            const auto g = gate(cur);
+            for (const auto edge : g.inputs) {
+                if (edge.isConstant()) continue;
+                const auto drv = driver(edge);
+                if (removed_.count(drv) != 0 || dropped.count(drv) != 0) continue;
+                auto& r = sim.try_emplace(drv, baseRefs(drv)).first->second;
+                const bool wasInv = r.inverted > 0;
+                --r.total;
+                if (edge.inverted()) --r.inverted;
+                if (wasInv && r.inverted == 0) ++gained;
+                if (r.total == 0 && isLogicNode(drv) && dropped.insert(drv).second) {
+                    todo.push_back(drv);
+                }
+            }
+        }
+        best = std::max(best, std::min(gained, cap));
+        if (best >= cap) break;
+    }
+    return best;
+}
+
+std::vector<std::uint32_t> NativeRewrite::triggerVariables() const {
+    const auto baseCount = index_.refs_.size();
+    std::vector<std::uint32_t> vars;
+    std::unordered_set<std::uint32_t> seen;
+    const auto pushVar = [&](NodeId id) {
+        if (removed_.count(id) != 0) return;
+        if (id < baseCount && !index_.circuit_.nodes()[id].isLogic()) return;
+        const auto var = variable(id);
+        if (seen.insert(var).second) vars.push_back(var);
+    };
+    const auto pushFanoutReceivers = [&](NodeId id) {
+        if (id < baseCount) {
+            for (const auto wire : index_.circuit_.fanoutWires(id)) pushVar(wire.destination);
+        }
+        const auto added = users_.find(id);
+        if (added != users_.end()) {
+            for (const auto wire : added->second) pushVar(wire.destination);
+        }
+    };
+    // Priority 1: surviving fanout receivers of newly-single-use gates (exact MFFC collapse triggers).
+    std::vector<NodeId> singleUse;
+    for (const auto& [id, refs] : refs_) {
+        if (id < baseCount && refs.total == 1 && index_.refs_[id].total > 1 &&
+            index_.circuit_.nodes()[id].isLogic() && removed_.count(id) == 0) {
+            singleUse.push_back(id);
+        }
+    }
+    std::sort(singleUse.begin(), singleUse.end());
+    for (const auto id : singleUse) pushFanoutReceivers(id);
+
+    // Priority 2: newly added wrapper/logic gates and their direct receivers.
+    for (std::size_t i = 0; i < addedNames_.size(); ++i) {
+        const auto id = static_cast<NodeId>(baseCount + i);
+        pushVar(id);
+        pushFanoutReceivers(id);
+    }
+
+    // Priority 3: surviving changed gates (e.g. attachment/receiver gates) and their receivers.
+    std::vector<NodeId> modified;
+    modified.reserve(changed_.size());
+    for (const auto& [id, _] : changed_) {
+        if (id < baseCount && removed_.count(id) == 0) modified.push_back(id);
+    }
+    std::sort(modified.begin(), modified.end());
+    for (const auto id : modified) {
+        pushVar(id);
+        pushFanoutReceivers(id);
+    }
+    return vars;
+}
+
 std::vector<std::string> NativeRewrite::removedGates() const {
     std::vector<std::string> names;
     for (const auto id : removed_) {

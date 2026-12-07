@@ -197,6 +197,7 @@ struct Move {
     int gain;
     std::string key;
     std::size_t newlySingleUse;
+    int unlockedMffc;
     const char* stage;
 };
 
@@ -299,6 +300,15 @@ struct Metrics {
     std::size_t zeroGainReserved = 0;
     std::size_t zeroGainCommitted = 0;
     std::size_t zeroGainPositivePaths = 0;
+    std::size_t negGainExplored = 0;
+    std::size_t negGainCommitted = 0;
+    std::size_t negGainPositivePaths = 0;
+    struct NegBucket {
+        std::size_t attempts = 0;
+        std::size_t wins = 0;
+        double netGain = 0;
+    };
+    std::array<NegBucket, 4> negBuckets;
     std::size_t lookaheadChildren = 0;
     std::size_t lookaheadTruncated = 0;
 };
@@ -334,6 +344,8 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
     const bool rankAlternatives = tiered || options.rankAlternatives;
     const bool scoreZeroGain = hop == 1 && options.policy == OptimizeOptions::Policy::Lookahead2 &&
                                options.reserveZeroGainLookahead;
+    const bool scoreNegative = hop == 1 && options.policy == OptimizeOptions::Policy::Lookahead2 &&
+                               options.negativeLookaheadFloor < 0;
     auto& tier = metrics.tiers.at(static_cast<std::size_t>(hop - 1));
     int bestInBatch = 0;
     for (const auto key : pins) {
@@ -353,6 +365,7 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                 int gain;
                 std::string removed;
                 std::size_t newlySingleUse;
+                int unlockedMffc;
             };
             std::unordered_map<std::string, Preview> cachedPreviews;
             const auto preview = [&](const Alternative& alternative, const std::string& keyText) -> const Preview& {
@@ -363,8 +376,13 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                 patch.add(alternative);
                 patch.remove(fault);
                 const auto gain = revision.index.gateCount() - patch.gateCount();
-                const auto newlySingleUse = scoreZeroGain && gain == 0 ? patch.newlySingleUseGates() : 0;
-                auto inserted = cachedPreviews.emplace(keyText, Preview{gain, join(patch.removedGates()), newlySingleUse});
+                const bool wantSingleUse =
+                    (scoreZeroGain && gain == 0) || (scoreNegative && gain < 0 && gain >= options.negativeLookaheadFloor);
+                const auto newlySingleUse = wantSingleUse ? patch.newlySingleUseGates() : 0;
+                const auto unlockedMffc =
+                    (scoreNegative && gain < 0 && gain >= options.negativeLookaheadFloor) ? patch.maxUnlockedMffc() : 0;
+                auto inserted =
+                    cachedPreviews.emplace(keyText, Preview{gain, join(patch.removedGates()), newlySingleUse, unlockedMffc});
                 metrics.preview += elapsed(began);
                 return inserted.first->second;
             };
@@ -505,7 +523,8 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                                 << sources(revision, alternative) << '\t' << gain << '\t'
                                 << score.estimate->removed << "\tPreviewed\t" << score.key << '\t' << score.stage << '\n';
                 }
-                result.moves.push_back({alternative, gain, score.key, score.estimate->newlySingleUse, score.stage});
+                result.moves.push_back(
+                    {alternative, gain, score.key, score.estimate->newlySingleUse, score.estimate->unlockedMffc, score.stage});
                 bestInBatch = std::max(bestInBatch, gain);
                 ++kept;
                 ++(wire ? metrics.wire : metrics.gate);
@@ -534,8 +553,9 @@ struct Path {
     int gain;
 };
 
-std::vector<PinKey> childPins(const Revision& child, const std::vector<std::uint32_t>& touched,
-                              const std::vector<PinKey>& first, const PinQueue& queue, std::size_t limit) {
+std::vector<PinKey> childPins(const Revision& child, const std::vector<std::uint32_t>& triggers,
+                              const std::vector<std::uint32_t>& touched, const std::vector<PinKey>& first,
+                              const PinQueue& queue, std::size_t limit, bool causalOnly) {
     std::vector<PinKey> pins;
     std::unordered_set<PinKey> seen;
     const auto add = [&](PinKey key) {
@@ -546,16 +566,24 @@ std::vector<PinKey> childPins(const Revision& child, const std::vector<std::uint
         const auto pin = static_cast<std::uint8_t>(key);
         if (pin < inputs.size() && !inputs[pin].isConstant()) pins.push_back(key);
     };
-    const auto localLimit = std::max<std::size_t>(1, limit * 3 / 4);
-    for (const auto var : touched) {
-        if (pins.size() >= localLimit) break;
-        const auto id = child.circuit().findNodeByAigVar(var);
-        if (id == aig::kInvalidNodeId || !child.circuit().nodes()[id].isLogic() || !child.index.live(id)) continue;
-        const auto inputs = child.circuit().nodes()[id].inputLiterals();
-        for (std::size_t pin = 0; pin < inputs.size() && pins.size() < localLimit; ++pin) {
-            add(pinKey(var, static_cast<std::uint8_t>(pin)));
+    const auto addVars = [&](const std::vector<std::uint32_t>& vars, std::size_t cap) {
+        for (const auto var : vars) {
+            if (pins.size() >= cap) break;
+            const auto id = child.circuit().findNodeByAigVar(var);
+            if (id == aig::kInvalidNodeId || !child.circuit().nodes()[id].isLogic() || !child.index.live(id)) continue;
+            const auto inputs = child.circuit().nodes()[id].inputLiterals();
+            for (std::size_t pin = 0; pin < inputs.size() && pins.size() < cap; ++pin) {
+                add(pinKey(var, static_cast<std::uint8_t>(pin)));
+            }
         }
+    };
+    if (causalOnly) {
+        addVars(triggers, limit);
+        addVars(touched, limit);
+        return pins;
     }
+    const auto localLimit = std::max<std::size_t>(1, limit * 3 / 4);
+    addVars(touched, localLimit);
     for (const auto key : queue.sample(limit * 2)) add(key);
     for (const auto key : first) add(key);
     return pins;
@@ -585,8 +613,22 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
     }
     if (options.policy == OptimizeOptions::Policy::Lookahead2) {
         const auto lookaheadStart = Clock::now();
+        const auto negBucketIndex = [](const Move& move) -> std::size_t {
+            const bool isWire = std::holds_alternative<WireAlternative>(move.alternative);
+            const bool highMffc = move.unlockedMffc + move.gain >= 1;
+            return (isWire ? 2u : 0u) + (highMffc ? 1u : 0u);
+        };
+        const auto negMoveScore = [&](const Move& move) -> double {
+            const auto& bucket = metrics.negBuckets[negBucketIndex(move)];
+            const double prob = (static_cast<double>(bucket.wins) + 0.5) / (static_cast<double>(bucket.attempts) + 2.0);
+            const double meanGain = (bucket.netGain + 1.0) / (static_cast<double>(bucket.wins) + 1.0);
+            const double potential =
+                1.0 + 0.5 * static_cast<double>(std::max(0, move.unlockedMffc + move.gain)) +
+                0.25 * static_cast<double>(std::min<std::size_t>(move.newlySingleUse, 4));
+            return prob * meanGain * potential + 0.1 * static_cast<double>(move.gain);
+        };
         const auto expand = [&](const Move& move, Clock::time_point childDeadline, const char* childKind,
-                                std::size_t slotIndex) {
+                                std::size_t slotIndex, bool causalOnly) -> int {
             const auto childStart = Clock::now();
             const double budgetS = std::max(0.0, std::chrono::duration<double>(childDeadline - childStart).count());
             auto patch = rewrite(parent, move);
@@ -595,7 +637,9 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
             const double rebuildS = elapsed(rebuildStart);
             metrics.revisionRebuild += rebuildS;
             ++metrics.revisionRebuilds;
-            const auto pins = childPins(*child, patch.affectedVariables(), firstPins, queue, options.batch2);
+            const auto triggers = causalOnly ? patch.triggerVariables() : std::vector<std::uint32_t>{};
+            const auto pins =
+                childPins(*child, triggers, patch.affectedVariables(), firstPins, queue, options.batch2, causalOnly);
             auto result = searchPins(*child, pins, options, childDeadline, round, 2, move.key, metrics, candidates);
             std::size_t kept = 0;
             int bestSecondGain = 0;
@@ -615,6 +659,7 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
             ++metrics.lookaheadChildren;
             if (truncated) ++metrics.lookaheadTruncated;
             if (move.gain == 0 && kept > 0) ++metrics.zeroGainPositivePaths;
+            if (move.gain < 0 && kept > 0) ++metrics.negGainPositivePaths;
             if (metrics.lookaheadLog) {
                 *metrics.lookaheadLog << round << '\t' << slotIndex << '\t' << childKind << '\t' << move.gain << '\t'
                                       << budgetS << '\t' << actualS << '\t' << rebuildS << '\t' << result.consumed
@@ -625,6 +670,7 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
                 chosen.cachedMove = &move;
                 chosen.cachedChild = std::move(child);
             }
+            return bestPathGain;
         };
 
         const Move* reserved = nullptr;
@@ -653,7 +699,7 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
             const auto share = (deadline - now) / static_cast<Clock::duration::rep>(slots);
             ++metrics.zeroGainReserved;
             ++explored;
-            expand(*reserved, now + share, "reserved_zero", explored);
+            (void)expand(*reserved, now + share, "reserved_zero", explored, options.causalZeroLookahead);
         }
         for (const auto& move : moves) {
             const auto now = Clock::now();
@@ -665,7 +711,35 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
                     ? now + (deadline - now) / static_cast<Clock::duration::rep>(remainingSlots)
                     : deadline;
             ++explored;
-            expand(move, childDeadline, move.gain == 0 ? "zero" : "positive", explored);
+            const bool causalOnly = move.gain == 0 && options.causalZeroLookahead;
+            (void)expand(move, childDeadline, move.gain == 0 ? "zero" : "positive", explored, causalOnly);
+        }
+        if (options.negativeLookaheadFloor < 0 && paths.empty() && Clock::now() < deadline) {
+            const Move* bestNeg = nullptr;
+            double bestNegScore = -1.0;
+            for (const auto& move : moves) {
+                if (move.gain >= 0) continue;
+                if (move.gain < options.negativeLookaheadFloor) break;
+                const bool isWire = std::holds_alternative<WireAlternative>(move.alternative);
+                if (!isWire && move.unlockedMffc <= 0 && move.newlySingleUse == 0) continue;
+                const double score = negMoveScore(move);
+                if (!bestNeg || score > bestNegScore + 1e-12 ||
+                    (std::abs(score - bestNegScore) <= 1e-12 && move.key < bestNeg->key)) {
+                    bestNeg = &move;
+                    bestNegScore = score;
+                }
+            }
+            if (bestNeg) {
+                ++metrics.negGainExplored;
+                ++explored;
+                const int bestNet = expand(*bestNeg, deadline, "negative_fallback", explored, true);
+                auto& bucket = metrics.negBuckets[negBucketIndex(*bestNeg)];
+                ++bucket.attempts;
+                if (bestNet > 0) {
+                    ++bucket.wins;
+                    bucket.netGain += bestNet;
+                }
+            }
         }
         metrics.lookahead += elapsed(lookaheadStart);
     }
@@ -877,6 +951,7 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
     if (!std::isfinite(options.limitSeconds) || options.limitSeconds <= 0 ||
         !std::isfinite(options.roundBudgetSeconds) || options.roundBudgetSeconds <= 0 ||
         !std::isfinite(options.checkpointIntervalSeconds) || options.checkpointIntervalSeconds < 0 ||
+        options.negativeLookaheadFloor > 0 || options.negativeLookaheadFloor < -4 ||
         options.checkpointEveryCommits == 0 || options.batch1 == 0 || options.batch2 == 0 || options.width == 0 ||
         options.cecShortlist == 0 || options.maxAlternatives == 0) {
         throw std::invalid_argument("optimizer needs a positive finite time and nonzero search limits");
@@ -1051,6 +1126,7 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
                 if (two) trace << formatTraceMove(*path.second, *two, summary.rounds, 2, path.gain, policy);
                 trace.flush();
                 metrics.zeroGainCommitted += path.first->gain == 0;
+                metrics.negGainCommitted += path.first->gain < 0;
                 const auto updateStart = Clock::now();
                 queue.refresh(*current, *child, touched);
                 metrics.scheduling += elapsed(updateStart);
@@ -1068,6 +1144,7 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
             pendingTrace.push_back(formatTraceMove(*path.first, *one, summary.rounds, 1, path.gain, policy));
             if (two) pendingTrace.push_back(formatTraceMove(*path.second, *two, summary.rounds, 2, path.gain, policy));
             metrics.zeroGainCommitted += path.first->gain == 0;
+            metrics.negGainCommitted += path.first->gain < 0;
             const auto updateStart = Clock::now();
             queue.refresh(*current, *child, touched);
             metrics.scheduling += elapsed(updateStart);
@@ -1123,6 +1200,8 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
         << " improved=" << metrics.tiers[0].improved + metrics.tiers[1].improved
         << " zero_gain_reserved=" << metrics.zeroGainReserved << " zero_gain_committed=" << metrics.zeroGainCommitted
         << " zero_gain_positive_paths=" << metrics.zeroGainPositivePaths
+        << " neg_gain_explored=" << metrics.negGainExplored << " neg_gain_committed=" << metrics.negGainCommitted
+        << " neg_gain_positive_paths=" << metrics.negGainPositivePaths
         << " lookahead_children=" << metrics.lookaheadChildren
         << " lookahead_truncated=" << metrics.lookaheadTruncated
         << " passes=" << passNumber
@@ -1172,6 +1251,8 @@ int runOptimizeCommand(int argc, char** argv) {
         } else if (flag == "--no-projection-cache") options.cacheDominatorProjections = false;
         else if (flag == "--no-zero-lookahead") options.reserveZeroGainLookahead = false;
         else if (flag == "--adaptive-zero-lookahead") options.adaptiveZeroGainLookahead = true;
+        else if (flag == "--causal-zero-lookahead") options.causalZeroLookahead = true;
+        else if (flag == "--negative-lookahead-floor") options.negativeLookaheadFloor = std::stoi(need());
         else if (flag == "--equal-lookahead-share") options.equalLookaheadShare = true;
         else if (flag == "--round-budget-seconds") options.roundBudgetSeconds = std::stod(need());
         else if (flag == "--limit-seconds") options.limitSeconds = std::stod(need());

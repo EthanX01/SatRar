@@ -48,6 +48,8 @@ class RunConfig:
     checkpoint_interval_seconds: float = 0.0
     multi_pass: bool = False
     compact_logs: bool = False
+    causal_zero_lookahead: bool = False
+    negative_lookahead_floor: int = 0
 
 
 def repo_root() -> Path:
@@ -319,6 +321,12 @@ def build_suite(suite: str, include_focused: bool) -> List[RunConfig]:
             RunConfig("ckpt_50", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True, checkpoint_every=50),
             RunConfig("ckpt_100", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True, checkpoint_every=100),
         ]
+    if suite == "stage5-negative":
+        return [
+            RunConfig("neg_0", limit_seconds=180, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True, checkpoint_every=50, checkpoint_interval_seconds=60, multi_pass=True, compact_logs=True, negative_lookahead_floor=0),
+            RunConfig("neg_m1", limit_seconds=180, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True, checkpoint_every=50, checkpoint_interval_seconds=60, multi_pass=True, compact_logs=True, negative_lookahead_floor=-1),
+            RunConfig("neg_m2", limit_seconds=180, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True, checkpoint_every=50, checkpoint_interval_seconds=60, multi_pass=True, compact_logs=True, negative_lookahead_floor=-2),
+        ]
     if suite == "stage3-policy":
         return [
             RunConfig("baseline_off", limit_seconds=60, width=3, zero_lookahead=False),
@@ -437,6 +445,10 @@ def build_command(binary: Path, input_path: Path, output_path: Path, cfg: RunCon
         cmd.append("--multi-pass")
     if cfg.compact_logs:
         cmd.append("--compact-logs")
+    if cfg.causal_zero_lookahead:
+        cmd.append("--causal-zero-lookahead")
+    if cfg.negative_lookahead_floor != 0:
+        cmd.extend(["--negative-lookahead-floor", str(cfg.negative_lookahead_floor)])
     return cmd
 
 
@@ -566,7 +578,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run reproducible sequential satrar_v2 benchmarks.")
     parser.add_argument(
         "--suite",
-        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-w1-ablation", "stage3-policy", "stage3-focused", "stage4-speedup", "stage5-best", "stage5-checkpoint"),
+        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-w1-ablation", "stage3-policy", "stage3-focused", "stage4-speedup", "stage5-best", "stage5-checkpoint", "stage5-negative"),
         default="full",
         help="Benchmark suite to run (default: full = 30s smoke + 60s standard).",
     )
@@ -602,6 +614,17 @@ def main() -> int:
         "--compact-logs",
         action="store_true",
         help="Enable --compact-logs (skip .candidates.tsv / .tiers.tsv) for every config.",
+    )
+    parser.add_argument(
+        "--causal-zero-lookahead",
+        action="store_true",
+        help="Enable --causal-zero-lookahead for every config.",
+    )
+    parser.add_argument(
+        "--negative-lookahead-floor",
+        type=int,
+        default=None,
+        help="Optional override for every config's --negative-lookahead-floor (e.g. -1 or -2).",
     )
     parser.add_argument(
         "--include-focused",
@@ -694,6 +717,12 @@ def main() -> int:
         configs = [dataclasses.replace(cfg, multi_pass=True) for cfg in configs]
     if args.compact_logs:
         configs = [dataclasses.replace(cfg, compact_logs=True) for cfg in configs]
+    if args.causal_zero_lookahead:
+        configs = [dataclasses.replace(cfg, causal_zero_lookahead=True) for cfg in configs]
+    if args.negative_lookahead_floor is not None:
+        if args.negative_lookahead_floor > 0 or args.negative_lookahead_floor < -4:
+            raise ValueError("--negative-lookahead-floor must be in [-4, 0].")
+        configs = [dataclasses.replace(cfg, negative_lookahead_floor=args.negative_lookahead_floor) for cfg in configs]
 
     manifest: Dict[str, object] = {
         "created_at": dt.datetime.now().astimezone().isoformat(),
@@ -921,6 +950,10 @@ def main() -> int:
                 "zero_gain_reserved": profile_kv.get("zero_gain_reserved", "0"),
                 "zero_gain_positive_paths": profile_kv.get("zero_gain_positive_paths", "0"),
                 "zero_gain_committed": profile_kv.get("zero_gain_committed", "0"),
+                "neg_gain_explored": profile_kv.get("neg_gain_explored", "0"),
+                "neg_gain_positive_paths": profile_kv.get("neg_gain_positive_paths", "0"),
+                "neg_gain_committed": profile_kv.get("neg_gain_committed", "0"),
+                "negative_floor": cfg.negative_lookahead_floor,
                 "lookahead_children": profile_kv.get("lookahead_children", "0"),
                 "lookahead_truncated": profile_kv.get("lookahead_truncated", "0"),
                 "input_sha256": input_sha,

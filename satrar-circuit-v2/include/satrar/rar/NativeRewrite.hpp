@@ -49,8 +49,10 @@ public:
     [[nodiscard]] int gateCount() const noexcept { return gates_; }
     [[nodiscard]] aig::Circuit materialize() const;
     [[nodiscard]] std::vector<std::uint32_t> affectedVariables() const;
+    [[nodiscard]] std::vector<std::uint32_t> triggerVariables() const;
     [[nodiscard]] std::vector<std::string> removedGates() const;
     [[nodiscard]] std::size_t newlySingleUseGates() const;
+    [[nodiscard]] int maxUnlockedMffc(int cap = 16) const;
 
 private:
     struct Gate {
