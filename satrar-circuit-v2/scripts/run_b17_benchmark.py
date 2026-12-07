@@ -303,6 +303,11 @@ def build_suite(suite: str, include_focused: bool) -> List[RunConfig]:
             RunConfig("w1_off_shallow", limit_seconds=60, policy="lookahead2", gate_search="shallow-only", width=1, zero_lookahead=False),
             RunConfig("w1_adaptive_zero", limit_seconds=60, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True),
         ]
+    if suite == "stage5-best":
+        return [
+            RunConfig("w1_adaptive_zero", limit_seconds=300, policy="lookahead2", width=1, zero_lookahead=True, adaptive_zero_lookahead=True),
+            RunConfig("w1_off_shallow", limit_seconds=300, policy="lookahead2", gate_search="shallow-only", width=1, zero_lookahead=False),
+        ]
     if suite == "stage3-policy":
         return [
             RunConfig("baseline_off", limit_seconds=60, width=3, zero_lookahead=False),
@@ -542,7 +547,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run reproducible sequential satrar_v2 benchmarks.")
     parser.add_argument(
         "--suite",
-        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-w1-ablation", "stage3-policy", "stage3-focused", "stage4-speedup"),
+        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-w1-ablation", "stage3-policy", "stage3-focused", "stage4-speedup", "stage5-best"),
         default="full",
         help="Benchmark suite to run (default: full = 30s smoke + 60s standard).",
     )
@@ -550,6 +555,12 @@ def main() -> int:
         "--configs",
         default=None,
         help="Optional comma-separated subset of config names from the selected suite.",
+    )
+    parser.add_argument(
+        "--limit-seconds",
+        type=float,
+        default=None,
+        help="Optional override for every config's --limit-seconds budget.",
     )
     parser.add_argument(
         "--include-focused",
@@ -623,6 +634,10 @@ def main() -> int:
         configs = [cfg for cfg in configs if cfg.name in wanted]
         if not configs:
             raise ValueError(f"No configs matched --configs={args.configs}")
+    if args.limit_seconds is not None:
+        if args.limit_seconds <= 0:
+            raise ValueError("--limit-seconds must be positive.")
+        configs = [dataclasses.replace(cfg, limit_seconds=args.limit_seconds) for cfg in configs]
 
     manifest: Dict[str, object] = {
         "created_at": dt.datetime.now().astimezone().isoformat(),
