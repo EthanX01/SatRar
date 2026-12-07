@@ -1,0 +1,7 @@
+run	seed	round	policy	hop	target_gate	pin	polarity	alt_kind	attachment	alt_sources	gain	path_gain	deleted_gates	key	addition_cec	removal_cec	stage
+standard_on_s1	1	15	lookahead2	1	P3_ADD_531_U134	1	sa1	wire	P3_ADD_531_U68	P3_ADD_526_U16	0	3	P3_ADD_531_U134,P3_ADD_531_U15	10763,1,1,11739,w,12184	equivalent	equivalent	shallow
+standard_on_s1	1	15	lookahead2	2	P3_ADD_531_U101	0	sa1	wire	P3_ADD_531_U137	P3_ADD_526_U149	3	3	P3_ADD_531_U101,P3_ADD_531_U137,P3_ADD_531_U14	9059,0,1,10010,w,12188	equivalent	equivalent	shallow
+standard_on_s1	1	17	lookahead2	1	P3_ADD_339_U14	1	sa0	wire	P3_ADD_339_U14	~P3_ADD_318_U98	0	3	P3_ADD_339_U14	10031,1,0,10031,w,21531	equivalent	equivalent	shallow
+standard_on_s1	1	17	lookahead2	2	P3_ADD_339_U97	0	sa1	wire	P3_ADD_339_U130	P3_ADD_318_U130	3	3	P3_ADD_339_U13,P3_ADD_339_U130,P3_ADD_339_U97	9084,0,1,10032,w,20024	equivalent	equivalent	shallow
+standard_on_s3	3	9	lookahead2	1	P3_ADD_531_U186	1	sa1	wire	P3_ADD_531_U94	P3_ADD_526_U80	0	3	P3_ADD_531_U186,P3_ADD_531_U25	15420,1,1,16427,w,23440	equivalent	equivalent	shallow
+standard_on_s3	3	9	lookahead2	2	P3_ADD_531_U106	0	sa1	wire	P3_ADD_531_U189	P3_ADD_526_U202	3	3	P3_ADD_531_U106,P3_ADD_531_U189,P3_ADD_531_U24	14475,0,1,14968,w,22398	equivalent	equivalent	shallow

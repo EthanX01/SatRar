@@ -1,0 +1,16 @@
+round	policy	hop	target_gate	pin	polarity	alt_kind	attachment	alt_sources	gain	path_gain	deleted_gates	key	addition_cec	removal_cec	stage
+1	lookahead2	1	P3_U3205	0	sa0	wire	P3_U3205	P3_U5384	2	5	P3_U3205,P3_U3634	3557,0,0,3557,w,19038	equivalent	equivalent	shallow
+1	lookahead2	2	P3_ADD_344_U96	0	sa1	wire	P3_ADD_344_U143	P3_ADD_526_U156	3	5	P3_ADD_344_U127,P3_ADD_344_U143,P3_ADD_344_U96	2462,0,1,30419,w,41594	equivalent	equivalent	shallow
+2	lookahead2	1	P3_ADD_526_U156	0	sa0	wire	P3_ADD_526_U156	P3_ADD_531_U143	3	6	P3_ADD_526_U129,P3_ADD_526_U156,P3_ADD_526_U98	20797,0,0,20797,w,60814	equivalent	equivalent	shallow
+2	lookahead2	2	P3_ADD_531_U143	0	sa0	wire	P3_ADD_531_U143	P3_ADD_380_U143	3	6	P3_ADD_531_U127,P3_ADD_531_U143,P3_ADD_531_U96	30407,0,0,30407,w,60834	equivalent	equivalent	shallow
+3	lookahead2	1	P3_ADD_380_U143	0	sa0	wire	P3_ADD_380_U143	P3_ADD_349_U143	3	4	P3_ADD_380_U127,P3_ADD_380_U143,P3_ADD_380_U96	30417,0,0,30417,w,60854	equivalent	equivalent	shallow
+3	lookahead2	2	P3_ADD_380_U97	0	sa0	wire	P3_ADD_380_U97	P3_ADD_526_U99	1	4	P3_ADD_380_U97	30123,0,0,30123,w,39980	equivalent	equivalent	shallow
+4	lookahead2	1	P3_ADD_380_U145	0	sa0	wire	P3_ADD_380_U145	P3_ADD_526_U158	3	5	P3_ADD_380_U126,P3_ADD_380_U145,P3_ADD_380_U64	30124,0,0,30124,w,39982	equivalent	equivalent	shallow
+4	lookahead2	2	P3_ADD_526_U158	0	sa0	wire	P3_ADD_526_U158	P3_ADD_531_U145	2	5	P3_ADD_526_U158,P3_ADD_526_U50	19991,0,0,19991,w,60220	equivalent	equivalent	shallow
+5	lookahead2	1	P3_ADD_526_U99	1	sa0	wire	P3_ADD_526_U99	P3_ADD_531_U97	2	3	P3_ADD_526_U128,P3_ADD_526_U99	19990,1,0,19990,w,60218	equivalent	equivalent	shallow
+5	lookahead2	2	P3_ADD_526_U49	0	sa0	wire	P3_ADD_526_U49	P3_ADD_531_U63	1	3	P3_ADD_526_U49	19170,0,0,19170,w,59408	equivalent	equivalent	shallow
+6	lookahead2	1	P3_ADD_526_U123	0	sa1	wire	P3_ADD_526_U161	P3_ADD_531_U149	3	5	P3_ADD_526_U123,P3_ADD_526_U161,P3_ADD_526_U47	18801,0,1,19171,w,59410	equivalent	equivalent	shallow
+6	lookahead2	2	P3_ADD_526_U48	0	sa0	wire	P3_ADD_526_U48	P3_ADD_531_U61	2	5	P3_ADD_526_U48,P3_ADD_526_U94	18453,0,0,18453,w,58630	equivalent	equivalent	shallow
+7	lookahead2	1	P3_ADD_526_U165	0	sa0	wire	P3_ADD_526_U165	P3_ADD_531_U153	2	4	P3_ADD_526_U165,P3_ADD_526_U44	18455,0,0,18455,w,57812	equivalent	equivalent	shallow
+7	lookahead2	2	P3_ADD_526_U122	0	sa1	wire	P3_ADD_526_U101	P3_ADD_531_U59	2	4	P3_ADD_526_U101,P3_ADD_526_U122	18118,0,1,18454,w,57810	equivalent	equivalent	shallow
+8	lookahead2	1	P3_ADD_526_U164	0	sa0	wire	P3_ADD_526_U164	P3_ADD_531_U151	3	3	P3_ADD_526_U131,P3_ADD_526_U164,P3_ADD_526_U45	19172,0,0,19172,w,58632	equivalent	equivalent	shallow

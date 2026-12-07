@@ -262,7 +262,14 @@ struct Metrics {
     std::size_t gate = 0;
     double search = 0;
     double preview = 0;
+    double lookahead = 0;
+    double revisionRebuild = 0;
+    std::size_t revisionRebuilds = 0;
     double cec = 0;
+    double moveCec = 0;
+    double checkpointCec = 0;
+    double serialize = 0;
+    double checkpoint = 0;
     double scheduling = 0;
     double projection = 0;
     std::size_t projectionBuilds = 0;
@@ -548,9 +555,13 @@ std::vector<Path> choosePaths(const std::vector<Move>& moves, const std::vector<
         if (move.gain > 0) paths.push_back({&move, std::nullopt, move.gain});
     }
     if (options.policy == OptimizeOptions::Policy::Lookahead2) {
+        const auto lookaheadStart = Clock::now();
         const auto expand = [&](const Move& move, Clock::time_point childDeadline) {
             auto patch = rewrite(parent, move);
+            const auto rebuildStart = Clock::now();
             Revision child(patch.materialize(), options.cacheDominatorProjections);
+            metrics.revisionRebuild += elapsed(rebuildStart);
+            ++metrics.revisionRebuilds;
             const auto pins = childPins(child, patch.affectedVariables(), firstPins, queue, options.batch2);
             auto result = searchPins(child, pins, options, childDeadline, round, 2, move.key, metrics, candidates);
             std::size_t kept = 0;
@@ -588,6 +599,7 @@ std::vector<Path> choosePaths(const std::vector<Move>& moves, const std::vector<
             ++explored;
             expand(move, deadline);
         }
+        metrics.lookahead += elapsed(lookaheadStart);
     }
     std::sort(paths.begin(), paths.end(), [](const Path& first, const Path& second) {
         if (first.gain != second.gain) return first.gain > second.gain;
@@ -624,7 +636,9 @@ std::optional<VerifiedMove> verifyMove(const Revision& parent, const Move& move,
     }
     const auto start = Clock::now();
     const auto proof = checker.checkAll({{&parent.circuit(), &added}, {&added, &child}}, 10, deadline);
-    metrics.cec += elapsed(start);
+    const auto cecElapsed = elapsed(start);
+    metrics.cec += cecElapsed;
+    metrics.moveCec += cecElapsed;
     summary.cecCalls += proof.size();
     log << "cec key=" << move.key << " addition=" << equivalenceVerdictName(proof[0].verdict)
         << " removal=" << equivalenceVerdictName(proof[1].verdict) << '\n';
@@ -654,16 +668,22 @@ bool checkpoint(const aig::Circuit& original, const aig::Circuit& child, int exp
                 const std::string& output, const EquivalenceChecker& checker, Clock::time_point deadline,
                 Clock::time_point started, OptimizeSummary& summary, Metrics& metrics, std::ostream& log) {
     if (Clock::now() >= deadline) return false;
+    const auto checkpointStart = Clock::now();
+    const auto serializeStart = Clock::now();
     const auto text = aig::BenchWriter::write(child);
     const auto reloaded = aig::BenchParser::parse(text);
+    metrics.serialize += elapsed(serializeStart);
     if (int(reloaded.stats().gateCount()) != expectedGates || !sameBoundary(original.benchBoundary(), reloaded.benchBoundary())) {
         log << "status=RoundTripMismatch expected_gates=" << expectedGates
             << " actual_gates=" << reloaded.stats().gateCount() << '\n';
+        metrics.checkpoint += elapsed(checkpointStart);
         return false;
     }
     const auto start = Clock::now();
     const auto result = checker.check(original, reloaded, 10, deadline);
-    metrics.cec += elapsed(start);
+    const auto cecElapsed = elapsed(start);
+    metrics.cec += cecElapsed;
+    metrics.checkpointCec += cecElapsed;
     ++summary.cecCalls;
     const auto report = [&](bool published) {
         log << "checkpoint gate_count=" << expectedGates << " cec=" << equivalenceVerdictName(result.verdict)
@@ -671,8 +691,10 @@ bool checkpoint(const aig::Circuit& original, const aig::Circuit& child, int exp
     };
     if (result.verdict != EquivalenceVerdict::Equivalent || Clock::now() >= deadline) {
         report(false);
+        metrics.checkpoint += elapsed(checkpointStart);
         return false;
     }
+    const auto ioStart = Clock::now();
     const auto temporary = output + "." + std::to_string(Clock::now().time_since_epoch().count()) + ".tmp";
     {
         std::ofstream file(temporary, std::ios::binary);
@@ -689,7 +711,9 @@ bool checkpoint(const aig::Circuit& original, const aig::Circuit& child, int exp
         std::filesystem::remove(temporary);
         throw std::runtime_error("cannot publish BENCH checkpoint: " + error.message());
     }
+    metrics.serialize += elapsed(ioStart);
     report(true);
+    metrics.checkpoint += elapsed(checkpointStart);
     return true;
 }
 
@@ -770,14 +794,20 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
             ++attempts;
             auto one = verifyMove(*current, *path.first, checker, verifyUntil, summary, metrics, log);
             if (!one) continue;
+            const auto rebuildOneStart = Clock::now();
             auto child = std::make_unique<Revision>(std::move(one->circuit), options.cacheDominatorProjections);
+            metrics.revisionRebuild += elapsed(rebuildOneStart);
+            ++metrics.revisionRebuilds;
             auto touched = one->touched;
             std::optional<VerifiedMove> two;
             if (path.second) {
                 two = verifyMove(*child, *path.second, checker, verifyUntil, summary, metrics, log);
                 if (!two) continue;
                 touched.insert(touched.end(), two->touched.begin(), two->touched.end());
+                const auto rebuildTwoStart = Clock::now();
                 child = std::make_unique<Revision>(std::move(two->circuit), options.cacheDominatorProjections);
+                metrics.revisionRebuild += elapsed(rebuildTwoStart);
+                ++metrics.revisionRebuilds;
             }
             const auto count = child->index.gateCount();
             if (current->index.gateCount() - count != path.gain) {
@@ -806,7 +836,11 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
     }
     log << "profile queries=" << metrics.queries << " wire_previews=" << metrics.wire << " gate_previews=" << metrics.gate
         << " schedule_s=" << metrics.scheduling << " search_s=" << metrics.search << " preview_s=" << metrics.preview
-        << " cec_s=" << metrics.cec << " projection_s=" << metrics.projection << " setup_s=" << metrics.setup
+        << " lookahead_s=" << metrics.lookahead << " revision_rebuild_s=" << metrics.revisionRebuild
+        << " revision_rebuilds=" << metrics.revisionRebuilds << " cec_s=" << metrics.cec
+        << " move_cec_s=" << metrics.moveCec << " checkpoint_cec_s=" << metrics.checkpointCec
+        << " serialize_s=" << metrics.serialize << " checkpoint_s=" << metrics.checkpoint
+        << " projection_s=" << metrics.projection << " setup_s=" << metrics.setup
         << " projection_builds=" << metrics.projectionBuilds << " projection_cache_hits=" << metrics.projectionCacheHits
         << " shallow_s=" << metrics.shallow << " deep_s=" << metrics.tiers[0].deepSeconds + metrics.tiers[1].deepSeconds
         << " shallow_trials=" << metrics.shallowTrials << " deep_trials=" << metrics.deepTrials
