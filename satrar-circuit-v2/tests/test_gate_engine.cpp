@@ -8,6 +8,7 @@
 #include "satrar/solver/SolverSession.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <optional>
@@ -249,6 +250,20 @@ int main() {
     cachedEngine.setOptions(options);
     std::size_t cacheHits = 0;
     std::size_t queries = 0;
+    std::size_t totalCandidates = 0;
+    std::size_t totalConflicts = 0;
+    std::size_t totalRedundantDominators = 0;
+    std::size_t totalTrials = 0;
+    std::uint64_t parityHash = 14695981039346656037ULL;
+    const auto mixByte = [&](std::uint8_t byte) {
+        parityHash ^= byte;
+        parityHash *= 1099511628211ULL;
+    };
+    const auto mixU64 = [&](std::uint64_t value) {
+        for (int shift = 0; shift < 64; shift += 8) {
+            mixByte(static_cast<std::uint8_t>((value >> shift) & 0xffu));
+        }
+    };
     for (const auto id : iscas.topologicalOrder()) {
         const auto& node = iscas.nodes()[id];
         if (!node.isLogic()) continue;
@@ -263,16 +278,40 @@ int main() {
                 CHECK(engine.statistics().redundantDominators == cachedEngine.statistics().redundantDominators);
                 CHECK(engine.statistics().trials == cachedEngine.statistics().trials);
                 CHECK(expected.size() == got.size());
+                totalCandidates += expected.size();
+                totalConflicts += engine.statistics().targetConflict ? 1u : 0u;
+                totalRedundantDominators += engine.statistics().redundantDominators;
+                totalTrials += engine.statistics().trials;
+                mixU64(queries);
+                mixU64(engine.statistics().targetConflict ? 1u : 0u);
+                mixU64(engine.statistics().redundantDominators);
+                mixU64(engine.statistics().trials);
+                mixU64(expected.size());
                 for (std::size_t i = 0; i < expected.size(); ++i) {
-                    CHECK(satrar::rar::canonicalKey(iscas, expected[i]) == satrar::rar::canonicalKey(iscas, got[i]));
+                    const auto expectedKey = satrar::rar::canonicalKey(iscas, expected[i]);
+                    const auto gotKey = satrar::rar::canonicalKey(iscas, got[i]);
+                    CHECK(expectedKey == gotKey);
+                    for (const char ch : expectedKey) {
+                        mixByte(static_cast<std::uint8_t>(ch));
+                    }
+                    mixByte(0u);
                 }
                 cacheHits += cached.profile().projectionCacheHits;
                 ++queries;
             }
         }
     }
-    CHECK(cacheHits > 0);
-    std::fprintf(stderr, "test_gate_engine: cache parity queries=%zu hits=%zu\n", queries, cacheHits);
+    CHECK(queries == 672);
+    CHECK(totalCandidates == 1526);
+    CHECK(totalConflicts == 0);
+    CHECK(totalRedundantDominators == 0);
+    CHECK(totalTrials == 12598);
+    CHECK(parityHash == 0x33ee6cdc325a4011ULL);
+    CHECK(cacheHits == 490);
+    std::fprintf(stderr,
+                 "test_gate_engine: cache parity queries=%zu candidates=%zu conflicts=%zu red_dom=%zu trials=%zu hash=0x%016llx hits=%zu\n",
+                 queries, totalCandidates, totalConflicts, totalRedundantDominators, totalTrials,
+                 static_cast<unsigned long long>(parityHash), cacheHits);
     std::fprintf(stderr, "test_gate_engine: ok\n");
     return 0;
 }

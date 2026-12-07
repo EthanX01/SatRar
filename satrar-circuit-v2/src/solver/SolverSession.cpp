@@ -485,7 +485,7 @@ bool SolverSession::propagateByRule(std::uint32_t index) {
             conflict = true;
         }
         bool any = false;
-        const auto models = 1u << vars.size();
+        const auto models = conflict ? 0u : (1u << vars.size());
         std::vector<bool> values(pinCount);
         std::vector<bool> inputs(inputCount);
         for (std::uint32_t mask = 0; mask < models && !conflict; ++mask) {

@@ -18,6 +18,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -71,23 +72,42 @@ def run_capture(
     stdin_text: Optional[str] = None,
     timeout_s: Optional[float] = None,
 ) -> Tuple[int, str, str, bool]:
+    popen_kwargs: Dict[str, object] = {
+        "cwd": str(cwd),
+        "env": env,
+        "stdin": subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+    }
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+    proc = subprocess.Popen(cmd, **popen_kwargs)
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=str(cwd),
-            env=env,
-            input=stdin_text,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout_s,
-        )
-        return proc.returncode, proc.stdout, proc.stderr, False
-    except subprocess.TimeoutExpired as exc:
-        out = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-        err = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
-        return -1, out, err + f"\n[runner] subprocess timed out after {timeout_s}s\n", True
+        out, err = proc.communicate(input=stdin_text, timeout=timeout_s)
+        return proc.returncode, out, err, False
+    except subprocess.TimeoutExpired:
+        if os.name != "nt":
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except OSError:
+                pass
+        else:
+            proc.terminate()
+        try:
+            out, err = proc.communicate(timeout=3.0)
+        except subprocess.TimeoutExpired:
+            if os.name != "nt":
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            else:
+                proc.kill()
+            out, err = proc.communicate()
+        return -1, out or "", (err or "") + f"\n[runner] subprocess timed out after {timeout_s}s\n", True
 
 
 def detect_binary(root: Path, explicit: Optional[str]) -> Path:
@@ -562,9 +582,10 @@ def main() -> int:
     git_info = detect_git_info(root)
     if git_info["dirty_tracked"] and not args.allow_dirty and args.suite != "b01-dryrun":
         print(
-            "Warning: tracked files have uncommitted edits; pass --allow-dirty or commit first for reproducible baselines.",
+            "Error: tracked files have uncommitted edits; commit first for reproducible baselines or pass --allow-dirty.",
             file=sys.stderr,
         )
+        return 2
 
     binary = detect_binary(root, args.binary)
     cmake_info = parse_cmake_cache(binary)

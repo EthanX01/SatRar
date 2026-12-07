@@ -89,6 +89,8 @@ private:
     mutable std::uint32_t affectedGen_ = 0;
     mutable std::vector<std::uint32_t> seenStamp_;
     mutable std::uint32_t seenGen_ = 0;
+    mutable std::vector<aig::Literal> goodByNode_;
+    mutable std::vector<aig::Literal> badByNode_;
 
     [[nodiscard]] std::uint32_t markFanoutCone(aig::NodeId start) const;
     [[nodiscard]] std::optional<aig::Literal> excitation() const;
