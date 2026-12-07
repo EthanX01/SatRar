@@ -34,7 +34,7 @@ NativeRewriteIndex::NativeRewriteIndex(const aig::Circuit& circuit)
         if (node.isConstant()) continue;
         maxVar_ = std::max(maxVar_, node.aagVar);
         names_[id] = node.symbol.value_or("g" + std::to_string(node.aagVar));
-        usedNames_.insert(names_[id]);
+        if (names_[id].rfind("satrar_gate_", 0) == 0) usedNames_.insert(names_[id]);
         if (!node.isLogic()) continue;
         ++gates_;
         for (const auto edge : node.inputLiterals()) registerRef(edge);
@@ -52,7 +52,7 @@ NativeRewriteIndex::NativeRewriteIndex(const aig::Circuit& circuit)
     std::unordered_set<std::string> seenPorts;
     const auto port = [&](const std::string& name, std::size_t pos) {
         if (!seenPorts.insert(name).second) return;
-        usedNames_.insert(name);
+        if (name.rfind("satrar_gate_", 0) == 0) usedNames_.insert(name);
         ports_.at(pos).push_back(name);
         const auto edge = circuit.primaryOutputs().at(pos);
         const auto driver = edge.isConstant() ? std::string{} : names_.at(circuit.findNodeByAigVar(edge.variable()));
@@ -290,6 +290,7 @@ void NativeRewrite::remove(analysis::PinFault target) {
 aig::Circuit NativeRewrite::materialize() const {
     const auto& original = index_.circuit_;
     aig::Circuit built;
+    built.reserveNodes(index_.names_.size() + addedNames_.size());
     built.addConstantNode(false);
     built.addConstantNode(true);
     for (const auto id : original.primaryInputIds()) {
@@ -300,7 +301,7 @@ aig::Circuit NativeRewrite::materialize() const {
         if (id < index_.names_.size() && !original.nodes()[id].isLogic()) continue;
         if (removed_.count(id) != 0) continue;
         auto data = gate(id);
-        const auto dst = built.addLogicGate(variable(id), data.kind, std::move(data.inputs));
+        const auto dst = built.addLogicGateDeferred(variable(id), data.kind, std::move(data.inputs));
         built.setNodeSymbol(dst, name(id));
     }
     for (std::size_t index = 0; index < original.primaryOutputs().size(); ++index) {

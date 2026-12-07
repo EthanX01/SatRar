@@ -131,7 +131,78 @@ Emitted emit(const Circuit& circuit, bool render) {
 
 std::string BenchWriter::write(const Circuit& circuit) { return emit(circuit, true).text; }
 
-std::size_t BenchWriter::gateCount(const Circuit& circuit) { return emit(circuit, false).gates; }
+std::size_t BenchWriter::gateCount(const Circuit& circuit) {
+    if (circuit.benchBoundary().inputs.empty() && circuit.benchBoundary().outputs.empty() &&
+        circuit.benchBoundary().flipFlops.empty()) {
+        throw std::runtime_error("circuit has no BENCH boundary");
+    }
+    const auto& nodes = circuit.nodes();
+    std::vector<std::uint8_t> invertedNode(nodes.size(), 0u);
+    std::unordered_set<std::uint32_t> invertedUnknown;
+    std::size_t gates = 0;
+    const auto note = [&](Literal lit) {
+        if (lit.isConstant() || !lit.inverted()) return;
+        const auto id = circuit.findNodeByAigVar(lit.variable());
+        if (id != kInvalidNodeId) {
+            if (!invertedNode[id]) {
+                invertedNode[id] = 1u;
+                ++gates;
+            }
+        } else if (invertedUnknown.insert(lit.variable()).second) {
+            ++gates;
+        }
+    };
+    for (const auto& node : nodes) {
+        if (!node.isLogic()) continue;
+        ++gates;
+        for (const auto edge : node.inputLiterals()) note(edge);
+    }
+    for (const auto output : circuit.primaryOutputs()) note(output);
+
+    std::unordered_set<std::string> redirected;
+    const auto reservePort = [&](const std::string& port, std::size_t index) {
+        const auto edge = circuit.primaryOutputs().at(index);
+        if (edge.isConstant() || edge.inverted()) {
+            redirected.insert(port);
+            return;
+        }
+        const auto id = circuit.findNodeByAigVar(edge.variable());
+        if (id != kInvalidNodeId && nodes[id].symbol && !nodes[id].symbol->empty()) {
+            if (*nodes[id].symbol != port) redirected.insert(port);
+        } else if ("g" + std::to_string(edge.variable()) != port) {
+            redirected.insert(port);
+        }
+    };
+    for (const auto& port : circuit.benchBoundary().outputs) reservePort(port.name, port.poIndex);
+    for (const auto& flop : circuit.benchBoundary().flipFlops) reservePort(flop.d, flop.dPoIndex);
+
+    std::unordered_set<std::string> aliased;
+    const auto alias = [&](const std::string& port, Literal lit) {
+        bool matches = false;
+        if (lit.isConstant()) {
+            matches = (port == (lit.valueIfConstant() ? "CONST1" : "CONST0"));
+        } else if (!lit.inverted()) {
+            const auto id = circuit.findNodeByAigVar(lit.variable());
+            const bool hasSym = id != kInvalidNodeId && nodes[id].symbol && !nodes[id].symbol->empty();
+            const bool isLogic = id != kInvalidNodeId && nodes[id].isLogic();
+            if (hasSym) {
+                const auto& sym = *nodes[id].symbol;
+                matches = !(isLogic && redirected.count(sym) != 0) && (sym == port);
+            } else {
+                const auto fallback = "g" + std::to_string(lit.variable());
+                matches = !(isLogic && redirected.count(fallback) != 0) && (fallback == port);
+            }
+        }
+        if (!matches && aliased.insert(port).second) ++gates;
+    };
+    for (const auto& output : circuit.benchBoundary().outputs) {
+        alias(output.name, circuit.primaryOutputs().at(output.poIndex));
+    }
+    for (const auto& flop : circuit.benchBoundary().flipFlops) {
+        alias(flop.d, circuit.primaryOutputs().at(flop.dPoIndex));
+    }
+    return gates;
+}
 
 void BenchWriter::writeFile(const Circuit& circuit, const std::string& path) {
     std::ofstream file(path, std::ios::binary);

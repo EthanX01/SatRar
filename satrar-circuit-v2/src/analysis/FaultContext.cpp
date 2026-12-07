@@ -46,8 +46,32 @@ FaultContext::FaultContext(aig::Circuit circuit, bool cacheDominatorProjections)
       cacheDominatorProjections_(cacheDominatorProjections),
       affectedStamp_(circuit_.nodes().size(), 0u),
       seenStamp_(circuit_.nodes().size(), 0u),
+      targetConeStamp_(circuit_.nodes().size(), 0u),
       goodByNode_(circuit_.nodes().size(), aig::Literal(0)),
       badByNode_(circuit_.nodes().size(), aig::Literal(0)) {}
+
+void FaultContext::markTargetFanoutCone(aig::NodeId start) const {
+    if (++targetConeGen_ == 0u) {
+        std::fill(targetConeStamp_.begin(), targetConeStamp_.end(), 0u);
+        targetConeGen_ = 1u;
+    }
+    const auto stamp = targetConeGen_;
+    const auto nodeCount = circuit_.nodes().size();
+    std::vector<aig::NodeId> todo;
+    todo.reserve(64);
+    todo.push_back(start);
+    while (!todo.empty()) {
+        const auto id = todo.back();
+        todo.pop_back();
+        if (id >= nodeCount || targetConeStamp_[id] == stamp) continue;
+        targetConeStamp_[id] = stamp;
+        for (const auto wire : circuit_.fanoutWires(id)) {
+            if (wire.destination < nodeCount && targetConeStamp_[wire.destination] != stamp) {
+                todo.push_back(wire.destination);
+            }
+        }
+    }
+}
 
 std::uint32_t FaultContext::markFanoutCone(aig::NodeId start) const {
     if (++affectedGen_ == 0u) {

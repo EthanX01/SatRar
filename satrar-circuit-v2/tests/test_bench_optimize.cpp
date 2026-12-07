@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -170,7 +171,38 @@ int main() {
     CHECK(finalOnlyText.find("uncheckpointed_commits=0") != std::string::npos);
     const auto afterFinalOnly = satrar::aig::BenchParser::parseFile(destination.string());
     CHECK(satrar::aig::BenchWriter::gateCount(afterFinalOnly) == finalOnly.gatesAfter);
+    CHECK(satrar::aig::BenchParser::parse(satrar::aig::BenchWriter::write(afterFinalOnly)).stats().gateCount() ==
+          finalOnly.gatesAfter);
     CHECK(checker.check(b01, afterFinalOnly, 30).verdict == satrar::rar::EquivalenceVerdict::Equivalent);
+    {
+        std::ifstream roundsFile(destination.string() + ".rounds.tsv");
+        std::size_t rows = 0;
+        std::string line;
+        while (std::getline(roundsFile, line)) {
+            if (!line.empty()) ++rows;
+        }
+        CHECK(rows == 1 + finalOnly.commits);
+    }
+
+    const auto compactDest = std::filesystem::temp_directory_path() / ("satrar-v2-b01-compact-" + unique + ".bench");
+    periodicOpts.multiPass = true;
+    periodicOpts.compactLogs = true;
+    periodicOpts.width = 1;
+    periodicOpts.maxCommits = 0;
+    std::ostringstream multiLog;
+    const auto multi = satrar::rar::optimizeCircuit(b01.clone(), periodicOpts, multiLog, compactDest.string());
+    CHECK(multi.status == "CertifiedImprovement");
+    CHECK(multi.gatesAfter < multi.gatesBefore);
+    CHECK(!std::filesystem::exists(compactDest.string() + ".candidates.tsv"));
+    CHECK(!std::filesystem::exists(compactDest.string() + ".tiers.tsv"));
+    CHECK(multiLog.str().find("aiger_write_s=") != std::string::npos);
+    CHECK(multiLog.str().find("abc_run_s=") != std::string::npos);
+    const auto afterMulti = satrar::aig::BenchParser::parseFile(compactDest.string());
+    CHECK(satrar::aig::BenchWriter::gateCount(afterMulti) == multi.gatesAfter);
+    CHECK(checker.check(b01, afterMulti, 30).verdict == satrar::rar::EquivalenceVerdict::Equivalent);
+    std::filesystem::remove(compactDest);
+    std::filesystem::remove(compactDest.string() + ".rounds.tsv");
+    std::filesystem::remove(compactDest.string() + ".lookahead.tsv");
 
     std::filesystem::remove(destination);
     std::filesystem::remove(destination.string() + ".rounds.tsv");

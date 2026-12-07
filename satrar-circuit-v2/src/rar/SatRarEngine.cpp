@@ -230,7 +230,7 @@ std::vector<Alternative> SatRarEngine::run() {
     }
     std::set<std::tuple<aig::NodeId, std::vector<std::uint32_t>, std::vector<std::uint32_t>>> seen;
     std::set<std::vector<std::uint32_t>> installed;
-    const auto affected = graph.fanoutCone(target_.wire.destination);
+    context_.markTargetFanoutCone(target_.wire.destination);
 
     for (const auto dom : graph.dominatorsForWire(target_.wire)) {
         if (cancelled(options_, statistics_, "dominator")) break;
@@ -251,7 +251,7 @@ std::vector<Alternative> SatRarEngine::run() {
             if (lit.isConstant()) {
                 return false;
             }
-            return affected.count(circuit.findNodeByAigVar(lit.variable())) == 0;
+            return !context_.inTargetFanoutCone(circuit.findNodeByAigVar(lit.variable()));
         };
         const auto emit = [&](std::vector<Literal> operands, std::vector<Literal> choices, const char* evidence) {
             const auto began = std::chrono::steady_clock::now();

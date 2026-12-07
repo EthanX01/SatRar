@@ -40,6 +40,10 @@ struct OptimizeOptions {
     std::size_t checkpointEveryCommits = 1;
     /// Optional time interval (seconds) forcing a certified checkpoint if uncheckpointed moves exist. Zero disables time trigger.
     double checkpointIntervalSeconds = 0.0;
+    /// Refill the pin queue for another full pass when the queue drains if the prior pass committed moves and time remains.
+    bool multiPass = false;
+    /// Skip writing verbose per-candidate .candidates.tsv and .tiers.tsv logs (keeps .rounds.tsv, .lookahead.tsv, and checkpoints).
+    bool compactLogs = false;
     std::uint32_t seed = 1;
     std::size_t maxAlternatives = 4;
     std::size_t maxTrials = 2000;

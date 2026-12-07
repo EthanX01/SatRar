@@ -88,10 +88,12 @@ public:
                           NodeId except = kInvalidNodeId);
 
     // Builder API (parser / tests)
+    void reserveNodes(std::size_t count);
     NodeId addConstantNode(bool value);
     NodeId addPrimaryInput(std::uint32_t aigVar, std::optional<std::string> symbol = std::nullopt);
     NodeId addAndGate(std::uint32_t aigVar, Literal left, Literal right);
     NodeId addLogicGate(std::uint32_t aigVar, GateKind kind, std::vector<Literal> inputs);
+    NodeId addLogicGateDeferred(std::uint32_t aigVar, GateKind kind, std::vector<Literal> inputs);
     void addPrimaryOutput(Literal lit, std::optional<std::string> symbol = std::nullopt);
     void setInputSymbol(std::size_t index, std::string symbol);
     void setOutputSymbol(std::size_t index, std::string symbol);
@@ -110,6 +112,7 @@ private:
     std::vector<Literal> primaryOutputs_;
     std::vector<std::optional<std::string>> outputSymbols_;
     std::unordered_map<std::uint32_t, NodeId> aigVarToNode_;
+    std::vector<NodeId> denseVarToNode_;
     std::vector<std::vector<WireRef>> faninByNode_;
     std::vector<std::vector<WireRef>> fanoutByNode_;
     NodeId constFalseId_ = kInvalidNodeId;
@@ -118,6 +121,9 @@ private:
     std::size_t flipFlops_ = 0;
     BenchBoundary boundary_;
 
+    static constexpr std::uint32_t kDenseVarLimit = 1u << 21;
+    [[nodiscard]] bool hasAigVar(std::uint32_t aigVar) const noexcept;
+    void registerAigVar(std::uint32_t aigVar, NodeId id);
     [[nodiscard]] NodeId resolveDriverNode(Literal lit) const;
 };
 

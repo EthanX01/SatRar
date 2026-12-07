@@ -27,6 +27,8 @@ struct EquivalenceResult {
     EquivalenceVerdict verdict = EquivalenceVerdict::Error;
     std::string message;
     double elapsedSeconds = 0.0;
+    double aigerWriteSeconds = 0.0;
+    double abcRunSeconds = 0.0;
     std::vector<bool> counterexamplePi;
     bool counterexampleReplayOk = false;
     std::optional<std::size_t> differingOutput;
@@ -35,6 +37,8 @@ struct EquivalenceResult {
 struct CircuitPair {
     const aig::Circuit* left = nullptr;
     const aig::Circuit* right = nullptr;
+    const std::string* leftAiger = nullptr;
+    const std::string* rightAiger = nullptr;
 };
 
 /// ABC `&cec` is the only equivalence proof. Search stays on the gate-native solver.
@@ -45,6 +49,7 @@ public:
     explicit EquivalenceChecker(std::filesystem::path abcExecutable);
 
     [[nodiscard]] bool available() const;
+    [[nodiscard]] static std::string serializeBinaryAiger(const aig::Circuit& circuit);
     [[nodiscard]] EquivalenceResult check(const aig::Circuit& golden, const aig::Circuit& candidate,
                                           std::optional<std::uint32_t> timeoutSeconds =
                                               std::nullopt,

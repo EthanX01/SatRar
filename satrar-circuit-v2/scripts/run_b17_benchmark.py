@@ -46,6 +46,8 @@ class RunConfig:
     round_budget_seconds: float = 4.0
     checkpoint_every: int = 1
     checkpoint_interval_seconds: float = 0.0
+    multi_pass: bool = False
+    compact_logs: bool = False
 
 
 def repo_root() -> Path:
@@ -431,6 +433,10 @@ def build_command(binary: Path, input_path: Path, output_path: Path, cfg: RunCon
         cmd.extend(["--checkpoint-every", str(cfg.checkpoint_every)])
     if cfg.checkpoint_interval_seconds > 0.0:
         cmd.extend(["--checkpoint-interval-seconds", f"{cfg.checkpoint_interval_seconds:g}"])
+    if cfg.multi_pass:
+        cmd.append("--multi-pass")
+    if cfg.compact_logs:
+        cmd.append("--compact-logs")
     return cmd
 
 
@@ -588,6 +594,16 @@ def main() -> int:
         help="Optional override for every config's --checkpoint-interval-seconds.",
     )
     parser.add_argument(
+        "--multi-pass",
+        action="store_true",
+        help="Enable --multi-pass queue refill for every config.",
+    )
+    parser.add_argument(
+        "--compact-logs",
+        action="store_true",
+        help="Enable --compact-logs (skip .candidates.tsv / .tiers.tsv) for every config.",
+    )
+    parser.add_argument(
         "--include-focused",
         action="store_true",
         help="Also include the 40s shallow-only focused comparison pair.",
@@ -674,6 +690,10 @@ def main() -> int:
             dataclasses.replace(cfg, checkpoint_interval_seconds=args.checkpoint_interval_seconds)
             for cfg in configs
         ]
+    if args.multi_pass:
+        configs = [dataclasses.replace(cfg, multi_pass=True) for cfg in configs]
+    if args.compact_logs:
+        configs = [dataclasses.replace(cfg, compact_logs=True) for cfg in configs]
 
     manifest: Dict[str, object] = {
         "created_at": dt.datetime.now().astimezone().isoformat(),
@@ -889,7 +909,11 @@ def main() -> int:
                 "checkpoint_s": format_float(profile_kv.get("checkpoint_s", 0)),
                 "checkpoint_cec_s": format_float(profile_kv.get("checkpoint_cec_s", 0)),
                 "move_cec_s": format_float(profile_kv.get("move_cec_s", 0)),
+                "aiger_write_s": format_float(profile_kv.get("aiger_write_s", 0)),
+                "abc_run_s": format_float(profile_kv.get("abc_run_s", 0)),
                 "cec_s": format_float(profile_kv.get("cec_s", 0)),
+                "passes": profile_kv.get("passes", "1"),
+                "uncheckpointed_commits": profile_kv.get("uncheckpointed_commits", "0"),
                 "zero_gain_reserved": profile_kv.get("zero_gain_reserved", "0"),
                 "zero_gain_positive_paths": profile_kv.get("zero_gain_positive_paths", "0"),
                 "zero_gain_committed": profile_kv.get("zero_gain_committed", "0"),

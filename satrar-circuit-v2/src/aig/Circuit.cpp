@@ -31,7 +31,40 @@ const std::vector<WireRef>& Circuit::fanoutWires(NodeId id) const {
     return fanoutByNode_[id];
 }
 
+bool Circuit::hasAigVar(std::uint32_t aigVar) const noexcept {
+    if (aigVar < denseVarToNode_.size()) {
+        return denseVarToNode_[aigVar] != kInvalidNodeId;
+    }
+    if (aigVar < kDenseVarLimit) {
+        return false;
+    }
+    return aigVarToNode_.find(aigVar) != aigVarToNode_.end();
+}
+
+void Circuit::registerAigVar(std::uint32_t aigVar, NodeId id) {
+    if (aigVar < kDenseVarLimit) {
+        if (aigVar >= denseVarToNode_.size()) {
+            denseVarToNode_.resize(static_cast<std::size_t>(aigVar) + 1, kInvalidNodeId);
+        }
+        denseVarToNode_[aigVar] = id;
+        return;
+    }
+    aigVarToNode_[aigVar] = id;
+}
+
+void Circuit::reserveNodes(std::size_t count) {
+    nodes_.reserve(count);
+    faninByNode_.reserve(count);
+    fanoutByNode_.reserve(count);
+}
+
 NodeId Circuit::findNodeByAigVar(std::uint32_t aigVar) const {
+    if (aigVar < denseVarToNode_.size()) {
+        return denseVarToNode_[aigVar];
+    }
+    if (aigVar < kDenseVarLimit) {
+        return kInvalidNodeId;
+    }
     const auto it = aigVarToNode_.find(aigVar);
     if (it == aigVarToNode_.end()) {
         return kInvalidNodeId;
@@ -82,7 +115,7 @@ NodeId Circuit::addPrimaryInput(std::uint32_t aigVar, std::optional<std::string>
     if (aigVar == 0) {
         throwValidation("primary input AIG variable must be >= 1");
     }
-    if (aigVarToNode_.count(aigVar) != 0) {
+    if (hasAigVar(aigVar)) {
         throwValidation("duplicate primary input variable");
     }
     const NodeId id = static_cast<NodeId>(nodes_.size());
@@ -91,7 +124,7 @@ NodeId Circuit::addPrimaryInput(std::uint32_t aigVar, std::optional<std::string>
     n.aagVar = aigVar;
     n.symbol = std::move(symbol);
     nodes_.push_back(std::move(n));
-    aigVarToNode_[aigVar] = id;
+    registerAigVar(aigVar, id);
     primaryInputIds_.push_back(id);
     if (fanoutByNode_.size() < nodes_.size()) {
         fanoutByNode_.resize(nodes_.size());
@@ -103,7 +136,7 @@ NodeId Circuit::addAndGate(std::uint32_t aigVar, Literal left, Literal right) {
     if (aigVar == 0) {
         throwValidation("AND gate variable must be >= 1");
     }
-    if (aigVarToNode_.count(aigVar) != 0) {
+    if (hasAigVar(aigVar)) {
         throwValidation("duplicate AND variable");
     }
     const NodeId id = static_cast<NodeId>(nodes_.size());
@@ -112,7 +145,7 @@ NodeId Circuit::addAndGate(std::uint32_t aigVar, Literal left, Literal right) {
     n.aagVar = aigVar;
     n.data = AndInputs{left, right};
     nodes_.push_back(std::move(n));
-    aigVarToNode_[aigVar] = id;
+    registerAigVar(aigVar, id);
     if (faninByNode_.size() < nodes_.size()) {
         faninByNode_.resize(nodes_.size());
         fanoutByNode_.resize(nodes_.size());
@@ -143,16 +176,16 @@ NodeId Circuit::addLogicGate(std::uint32_t aigVar, GateKind kind, std::vector<Li
     if (aigVar == 0) {
         throwValidation("gate variable must be >= 1");
     }
-    if (aigVarToNode_.count(aigVar) != 0) {
+    if (hasAigVar(aigVar)) {
         throwValidation("duplicate gate variable");
     }
     const NodeId id = static_cast<NodeId>(nodes_.size());
     Node node;
     node.kind = NodeKind::Logic;
     node.aagVar = aigVar;
-    node.data = GateInputs{kind, inputs};
+    node.data = GateInputs{kind, std::move(inputs)};
     nodes_.push_back(std::move(node));
-    aigVarToNode_[aigVar] = id;
+    registerAigVar(aigVar, id);
     if (faninByNode_.size() < nodes_.size()) {
         faninByNode_.resize(nodes_.size());
         fanoutByNode_.resize(nodes_.size());
@@ -167,6 +200,34 @@ NodeId Circuit::addLogicGate(std::uint32_t aigVar, GateKind kind, std::vector<Li
             fanoutByNode_[driver].push_back(wire);
         }
     }
+    return id;
+}
+
+NodeId Circuit::addLogicGateDeferred(std::uint32_t aigVar, GateKind kind, std::vector<Literal> inputs) {
+    const bool unary = kind == GateKind::Not || kind == GateKind::Buf;
+    const bool parity = kind == GateKind::Xor || kind == GateKind::Xnor;
+    if (inputs.empty() || inputs.size() > 255 || (unary && inputs.size() != 1) || (parity && inputs.size() < 2)) {
+        throwValidation("gate arity does not match its kind");
+    }
+    if (aigVar == 0) {
+        throwValidation("gate variable must be >= 1");
+    }
+    if (hasAigVar(aigVar)) {
+        throwValidation("duplicate gate variable");
+    }
+    const NodeId id = static_cast<NodeId>(nodes_.size());
+    Node node;
+    if (kind == GateKind::And && inputs.size() == 2) {
+        node.kind = NodeKind::And;
+        node.aagVar = aigVar;
+        node.data = AndInputs{inputs[0], inputs[1]};
+    } else {
+        node.kind = NodeKind::Logic;
+        node.aagVar = aigVar;
+        node.data = GateInputs{kind, std::move(inputs)};
+    }
+    nodes_.push_back(std::move(node));
+    registerAigVar(aigVar, id);
     return id;
 }
 
@@ -460,12 +521,14 @@ Circuit Circuit::clone() const {
     c.primaryOutputs_ = primaryOutputs_;
     c.outputSymbols_ = outputSymbols_;
     c.aigVarToNode_ = aigVarToNode_;
+    c.denseVarToNode_ = denseVarToNode_;
+    c.faninByNode_ = faninByNode_;
+    c.fanoutByNode_ = fanoutByNode_;
     c.constFalseId_ = constFalseId_;
     c.constTrueId_ = constTrueId_;
     c.comment_ = comment_;
     c.flipFlops_ = flipFlops_;
     c.boundary_ = boundary_;
-    c.rebuildFaninFanout();
     return c;
 }
 

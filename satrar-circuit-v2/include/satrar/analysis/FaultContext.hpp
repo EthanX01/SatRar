@@ -52,6 +52,10 @@ public:
     [[nodiscard]] MandatoryAssignments computeMandatoryAssignments(
         const std::vector<aig::Literal>& extra = {});
     [[nodiscard]] MandatoryAssignments snapshot() const;
+    void markTargetFanoutCone(aig::NodeId start) const;
+    [[nodiscard]] bool inTargetFanoutCone(aig::NodeId id) const noexcept {
+        return id < targetConeStamp_.size() && targetConeStamp_[id] == targetConeGen_;
+    }
 
     /// Exact detection on the native miter. Extra literals are good-circuit assumptions.
     [[nodiscard]] ExactAnswer solveDetection(const std::vector<aig::Literal>& extra, solver::Budget& budget,
@@ -89,6 +93,8 @@ private:
     mutable std::uint32_t affectedGen_ = 0;
     mutable std::vector<std::uint32_t> seenStamp_;
     mutable std::uint32_t seenGen_ = 0;
+    mutable std::vector<std::uint32_t> targetConeStamp_;
+    mutable std::uint32_t targetConeGen_ = 0;
     mutable std::vector<aig::Literal> goodByNode_;
     mutable std::vector<aig::Literal> badByNode_;
 

@@ -28,6 +28,18 @@
 namespace satrar::rar {
 namespace {
 
+void appendUInt(std::string& out, std::uint64_t value) {
+    char buf[24];
+    int len = 0;
+    do {
+        buf[len++] = static_cast<char>('0' + (value % 10u));
+        value /= 10u;
+    } while (value != 0u);
+    while (len > 0) {
+        out.push_back(buf[--len]);
+    }
+}
+
 void appendDelta(std::string& out, std::uint32_t value) {
     while (value & ~0x7Fu) {
         out.push_back(static_cast<char>((value & 0x7Fu) | 0x80u));
@@ -37,59 +49,132 @@ void appendDelta(std::string& out, std::uint32_t value) {
 }
 
 std::string binaryAiger(const aig::Circuit& circuit) {
-    for (const auto& node : circuit.nodes()) {
-        if (node.isLogic() && !node.isAnd()) {
-            return binaryAiger(circuit.strashToAig());
-        }
-    }
-    std::unordered_map<std::uint32_t, std::uint32_t> variables;
+    const auto& nodes = circuit.nodes();
     const auto inputs = static_cast<std::uint32_t>(circuit.primaryInputIds().size());
+    constexpr std::uint32_t kUnmapped = ~std::uint32_t{0};
+    std::vector<std::uint32_t> mapped(nodes.size(), kUnmapped);
+    if (circuit.constFalseId() < nodes.size()) mapped[circuit.constFalseId()] = 0u;
+    if (circuit.constTrueId() < nodes.size()) mapped[circuit.constTrueId()] = 1u;
     for (std::uint32_t index = 0; index < inputs; ++index) {
-        variables.emplace(circuit.nodes()[circuit.primaryInputIds()[index]].aagVar, index + 1);
+        mapped[circuit.primaryInputIds()[index]] = (index + 1u) << 1u;
     }
-    const auto mapped = [&](aig::Literal lit) {
-        if (lit.isConstant()) return lit.raw();
-        const auto found = variables.find(lit.variable());
-        if (found == variables.end()) {
+    const auto resolve = [&](aig::Literal edge) -> std::uint32_t {
+        if (edge.isConstant()) return edge.raw();
+        const auto id = circuit.findNodeByAigVar(edge.variable());
+        if (id >= nodes.size() || mapped[id] == kUnmapped) {
             throw std::runtime_error("AIG literal is used before its gate is defined");
         }
-        return (found->second << 1u) | (lit.inverted() ? 1u : 0u);
+        return mapped[id] ^ (edge.inverted() ? 1u : 0u);
     };
-    struct Gate {
-        std::uint32_t lhs = 0;
-        std::uint32_t larger = 0;
-        std::uint32_t smaller = 0;
-    };
-    std::vector<Gate> gates;
-    std::uint32_t next = inputs + 1;
-    for (const auto id : circuit.topologicalOrder()) {
-        const auto& node = circuit.nodes()[id];
-        if (!node.isAnd()) continue;
-        const auto left = mapped(node.andInputs().left);
-        const auto right = mapped(node.andInputs().right);
-        variables.emplace(node.aagVar, next);
+    std::string deltaBytes;
+    deltaBytes.reserve(nodes.size() * 3u);
+    std::uint32_t next = inputs + 1u;
+    std::uint32_t ands = 0u;
+    const auto emitAnd = [&](std::uint32_t left, std::uint32_t right) -> std::uint32_t {
+        if (left == 0u || right == 0u || left == (right ^ 1u)) return 0u;
+        if (left == 1u || left == right) return right;
+        if (right == 1u) return left;
         const auto larger = std::max(left, right);
         const auto smaller = std::min(left, right);
         const auto lhs = next * 2u;
         if (lhs <= larger) throw std::runtime_error("AND gate is not in topological order");
-        gates.push_back({lhs, larger, smaller});
+        appendDelta(deltaBytes, lhs - larger);
+        appendDelta(deltaBytes, larger - smaller);
         ++next;
+        ++ands;
+        return lhs;
+    };
+    const auto emitAndRange = [&](const std::vector<std::uint32_t>& lits, bool invertEach) -> std::uint32_t {
+        std::uint32_t acc = 1u;
+        for (const auto lit : lits) {
+            acc = emitAnd(acc, invertEach ? (lit ^ 1u) : lit);
+        }
+        return acc;
+    };
+    const auto emitXor = [&](std::uint32_t left, std::uint32_t right) -> std::uint32_t {
+        const auto p = emitAnd(left, right ^ 1u);
+        const auto q = emitAnd(left ^ 1u, right);
+        return emitAnd(p ^ 1u, q ^ 1u) ^ 1u;
+    };
+    std::vector<std::uint32_t> gateInputs;
+    gateInputs.reserve(8);
+    for (const auto id : circuit.topologicalOrder()) {
+        const auto& node = nodes[id];
+        if (!node.isLogic()) continue;
+        if (node.isAnd()) {
+            const auto in = node.andInputs();
+            mapped[id] = emitAnd(resolve(in.left), resolve(in.right));
+            continue;
+        }
+        const auto rawInputs = node.inputLiterals();
+        gateInputs.clear();
+        for (const auto edge : rawInputs) gateInputs.push_back(resolve(edge));
+        std::uint32_t out = 0u;
+        switch (node.gateKind()) {
+            case aig::GateKind::And:
+                out = emitAndRange(gateInputs, false);
+                break;
+            case aig::GateKind::Nand:
+                out = emitAndRange(gateInputs, false) ^ 1u;
+                break;
+            case aig::GateKind::Or:
+                out = emitAndRange(gateInputs, true) ^ 1u;
+                break;
+            case aig::GateKind::Nor:
+                out = emitAndRange(gateInputs, true);
+                break;
+            case aig::GateKind::Xor:
+                out = gateInputs.at(0);
+                for (std::size_t i = 1; i < gateInputs.size(); ++i) out = emitXor(out, gateInputs[i]);
+                break;
+            case aig::GateKind::Xnor:
+                out = gateInputs.at(0);
+                for (std::size_t i = 1; i < gateInputs.size(); ++i) out = emitXor(out, gateInputs[i]);
+                out ^= 1u;
+                break;
+            case aig::GateKind::Not:
+                out = gateInputs.at(0) ^ 1u;
+                break;
+            case aig::GateKind::Buf:
+                out = gateInputs.at(0);
+                break;
+        }
+        mapped[id] = out;
     }
+    const auto& pos = circuit.primaryOutputs();
     std::vector<std::uint32_t> outputs;
-    for (const auto output : circuit.primaryOutputs()) outputs.push_back(mapped(output));
-    const auto ands = static_cast<std::uint32_t>(gates.size());
-    std::string bytes = "aig " + std::to_string(inputs + ands) + " " + std::to_string(inputs) + " 0 " +
-                        std::to_string(outputs.size()) + " " + std::to_string(ands) + "\n";
-    for (const auto lit : outputs) bytes += std::to_string(lit) + "\n";
-    for (const auto& gate : gates) {
-        appendDelta(bytes, gate.lhs - gate.larger);
-        appendDelta(bytes, gate.larger - gate.smaller);
+    outputs.reserve(pos.size());
+    for (const auto output : pos) outputs.push_back(resolve(output));
+
+    std::string bytes;
+    bytes.reserve(64u + outputs.size() * 12u + deltaBytes.size() + (inputs + outputs.size()) * 16u + 16u);
+    bytes += "aig ";
+    appendUInt(bytes, static_cast<std::uint64_t>(inputs) + ands);
+    bytes.push_back(' ');
+    appendUInt(bytes, inputs);
+    bytes += " 0 ";
+    appendUInt(bytes, outputs.size());
+    bytes.push_back(' ');
+    appendUInt(bytes, ands);
+    bytes.push_back('\n');
+    for (const auto lit : outputs) {
+        appendUInt(bytes, lit);
+        bytes.push_back('\n');
     }
+    bytes += deltaBytes;
     for (std::uint32_t index = 0; index < inputs; ++index) {
-        bytes += "i" + std::to_string(index) + " i" + std::to_string(index) + "\n";
+        bytes.push_back('i');
+        appendUInt(bytes, index);
+        bytes += " i";
+        appendUInt(bytes, index);
+        bytes.push_back('\n');
     }
     for (std::size_t index = 0; index < outputs.size(); ++index) {
-        bytes += "o" + std::to_string(index) + " o" + std::to_string(index) + "\n";
+        bytes.push_back('o');
+        appendUInt(bytes, index);
+        bytes += " o";
+        appendUInt(bytes, index);
+        bytes.push_back('\n');
     }
     bytes += "c\nsatrar\n";
     return bytes;
@@ -428,6 +513,10 @@ bool EquivalenceChecker::available() const {
     return !abc_.empty() && std::filesystem::is_regular_file(abc_, ignored);
 }
 
+std::string EquivalenceChecker::serializeBinaryAiger(const aig::Circuit& circuit) {
+    return binaryAiger(circuit);
+}
+
 EquivalenceResult EquivalenceChecker::check(const aig::Circuit& golden, const aig::Circuit& candidate,
                                             std::optional<std::uint32_t> timeoutSeconds,
                                             std::optional<std::chrono::steady_clock::time_point> deadline) const {
@@ -473,11 +562,17 @@ std::vector<EquivalenceResult> EquivalenceChecker::checkAll(const std::vector<Ci
         return results;
     }
     const auto started = std::chrono::steady_clock::now();
+    double aigerWriteSeconds = 0.0;
+    double abcRunSeconds = 0.0;
     const auto shareTime = [&] {
+        const auto denom = static_cast<double>(scheduled.size());
         const auto elapsed =
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() /
-            static_cast<double>(scheduled.size());
-        for (const auto index : scheduled) results[index].elapsedSeconds = elapsed;
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() / denom;
+        for (const auto index : scheduled) {
+            results[index].elapsedSeconds = elapsed;
+            results[index].aigerWriteSeconds = aigerWriteSeconds / denom;
+            results[index].abcRunSeconds = abcRunSeconds / denom;
+        }
     };
     const auto timeOut = [&] {
         for (const auto index : scheduled) {
@@ -490,14 +585,20 @@ std::vector<EquivalenceResult> EquivalenceChecker::checkAll(const std::vector<Ci
     if (deadline && std::chrono::steady_clock::now() >= *deadline) return timeOut();
     try {
         const sat::TempDirectory directory;
+        const auto writeStart = std::chrono::steady_clock::now();
         std::unordered_map<const aig::Circuit*, std::string> files;
         std::size_t fileId = 0;
-        const auto fileFor = [&](const aig::Circuit* circuit) {
+        const auto fileFor = [&](const aig::Circuit* circuit, const std::string* precomputed) {
             const auto found = files.find(circuit);
             if (found != files.end()) return found->second;
             const auto name = "n" + std::to_string(fileId++) + ".aig";
             std::ofstream output(directory.path() / name, std::ios::binary);
-            output << binaryAiger(*circuit);
+            if (precomputed != nullptr && !precomputed->empty()) {
+                output.write(precomputed->data(), static_cast<std::streamsize>(precomputed->size()));
+            } else {
+                const auto bytes = binaryAiger(*circuit);
+                output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+            }
             if (!output) throw std::runtime_error("cannot write ABC inputs");
             files.emplace(circuit, name);
             return name;
@@ -506,14 +607,19 @@ std::vector<EquivalenceResult> EquivalenceChecker::checkAll(const std::vector<Ci
         {
             std::ofstream script(directory.path() / "script.abc", std::ios::binary);
             for (const auto index : scheduled) {
-                if (deadline && std::chrono::steady_clock::now() >= *deadline) return timeOut();
+                if (deadline && std::chrono::steady_clock::now() >= *deadline) {
+                    aigerWriteSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - writeStart).count();
+                    return timeOut();
+                }
                 script << "echo SATRAR_BEGIN " << index << "\n&cec -T " << seconds << ' '
-                       << fileFor(pairs[index].left) << ' ' << fileFor(pairs[index].right) << "\necho SATRAR_END "
+                       << fileFor(pairs[index].left, pairs[index].leftAiger) << ' '
+                       << fileFor(pairs[index].right, pairs[index].rightAiger) << "\necho SATRAR_END "
                        << index << '\n';
             }
             script << "quit\n";
             if (!script) throw std::runtime_error("cannot write ABC inputs");
         }
+        aigerWriteSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - writeStart).count();
         int exitCode = 0;
         auto budgetMilliseconds = std::min<std::uint64_t>(
             static_cast<std::uint64_t>(seconds) * scheduled.size() + 30, 36000) * 1000;
@@ -523,11 +629,11 @@ std::vector<EquivalenceResult> EquivalenceChecker::checkAll(const std::vector<Ci
             if (remaining <= 0) return timeOut();
             budgetMilliseconds = std::min(budgetMilliseconds, static_cast<std::uint64_t>(remaining));
         }
+        const auto abcStart = std::chrono::steady_clock::now();
         const auto finished = runAbc(abc_, directory.path(), static_cast<std::uint32_t>(budgetMilliseconds), exitCode);
-        if (!finished && exitCode == -1) {
-            return timeOut();
-        }
-        if (!finished) {
+        abcRunSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - abcStart).count();
+        const bool outerTimeout = !finished && exitCode == -1;
+        if (!finished && !outerTimeout) {
             for (const auto index : scheduled) {
                 results[index].verdict = EquivalenceVerdict::BackendError;
                 results[index].message = "cannot start ABC";
@@ -564,8 +670,8 @@ std::vector<EquivalenceResult> EquivalenceChecker::checkAll(const std::vector<Ci
         }
         for (const auto index : scheduled) {
             if (!blocks[index].closed) {
-                results[index].verdict = EquivalenceVerdict::BackendError;
-                results[index].message = "ABC produced no usable result";
+                results[index].verdict = outerTimeout ? EquivalenceVerdict::Timeout : EquivalenceVerdict::BackendError;
+                results[index].message = outerTimeout ? "solver timeout" : "ABC produced no usable result";
                 continue;
             }
             std::vector<std::optional<bool>> inputs;
