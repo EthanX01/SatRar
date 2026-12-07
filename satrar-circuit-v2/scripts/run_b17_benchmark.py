@@ -760,6 +760,7 @@ def main() -> int:
             published_checkpoints = 0
             step_cec_total = 0
             step_cec_ok = 0
+            step_cec_timeout = 0
             step_cec_fail = 0
 
             for line in (stdout + "\n" + stderr).splitlines():
@@ -797,6 +798,8 @@ def main() -> int:
                     step_cec_total += 1
                     if add_v == "equivalent" and rem_v == "equivalent":
                         step_cec_ok += 1
+                    elif add_v in ("equivalent", "timeout") and rem_v in ("equivalent", "timeout"):
+                        step_cec_timeout += 1
                     else:
                         step_cec_fail += 1
                     step_cec_rows.append(
@@ -883,6 +886,7 @@ def main() -> int:
                 "cec_pairs": cec_pairs,
                 "step_cec_total": step_cec_total,
                 "step_cec_ok": step_cec_ok,
+                "step_cec_timeout": step_cec_timeout,
                 "step_cec_fail": step_cec_fail,
                 "published_checkpoints": published_checkpoints,
                 "first_improvement_s": format_float(first_improvement_s, 4) if first_improvement_s is not None else "",
