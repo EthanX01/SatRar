@@ -1,0 +1,7 @@
+run	config	seed	limit_s	gate_count	cec	published	elapsed_s
+w1_adaptive_zero_s1	w1_adaptive_zero	1	120	111241	equivalent	1	0.521595
+w1_adaptive_zero_s1	w1_adaptive_zero	1	120	111138	equivalent	1	25.783700
+w1_adaptive_zero_s1	w1_adaptive_zero	1	120	111034	equivalent	1	48.299100
+w1_adaptive_zero_s1	w1_adaptive_zero	1	120	110935	equivalent	1	73.124800
+w1_adaptive_zero_s1	w1_adaptive_zero	1	120	110824	equivalent	1	95.425500
+w1_adaptive_zero_s1	w1_adaptive_zero	1	120	110721	equivalent	1	115.383000

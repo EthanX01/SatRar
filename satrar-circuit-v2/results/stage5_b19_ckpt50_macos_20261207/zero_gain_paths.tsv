@@ -1,0 +1,3 @@
+run	seed	round	policy	hop	target_gate	pin	polarity	alt_kind	attachment	alt_sources	gain	path_gain	deleted_gates	key	addition_cec	removal_cec	stage
+w1_adaptive_zero_s1	1	3	lookahead2	1	P2_P1_P1_ADD_829_U143	1	sa1	wire	P2_P1_P1_ADD_829_U72	P2_P1_P1_ADD_850_U38	0	3	P2_P1_P1_ADD_829_U143,P2_P1_P1_ADD_829_U36	158938,1,1,163315,w,322400	equivalent	equivalent	shallow
+w1_adaptive_zero_s1	1	3	lookahead2	2	P2_P1_P1_ADD_829_U108	0	sa1	wire	P2_P1_P1_ADD_829_U132	P2_P1_P1_ADD_850_U132	3	3	P2_P1_P1_ADD_829_U108,P2_P1_P1_ADD_829_U132,P2_P1_P1_ADD_829_U35	154185,0,1,156664,w,313370	equivalent	equivalent	shallow

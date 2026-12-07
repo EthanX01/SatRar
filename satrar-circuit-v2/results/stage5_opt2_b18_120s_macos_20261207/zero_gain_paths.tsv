@@ -1,0 +1,9 @@
+run	seed	round	policy	hop	target_gate	pin	polarity	alt_kind	attachment	alt_sources	gain	path_gain	deleted_gates	key	addition_cec	removal_cec	stage
+w1_adaptive_zero_s1	1	13	lookahead2	1	P2_P1_ADD_1046_U171	0	sa0	gate	P2_P1_ADD_1046_U171	P2_P1_INSTADDRPOINTER_REG_28_,P2_P1_ADD_1046_U58	0	2	P2_P1_ADD_1046_U171	100188,0,0,100188,g,6296,202108/	equivalent	equivalent	shallow
+w1_adaptive_zero_s1	1	13	lookahead2	2	P2_P1_ADD_1046_U172	0	sa0	wire	P2_P1_ADD_1046_U172	P2_P1_ADD_1004_U172	2	2	P2_P1_ADD_1046_U172,P2_P1_ADD_1046_U57	101053,0,0,101053,w,202134	equivalent	equivalent	shallow
+w1_adaptive_zero_s1	1	77	lookahead2	1	P1_P3_SUB_865_U62	1	sa0	gate	P1_P3_SUB_865_U62	P1_P3_SUB_995_U8,P1_P3_SUB_960_U23	0	2	P1_P3_SUB_865_U62	12146,1,0,12146,g,10030,30804/	equivalent	equivalent	shallow
+w1_adaptive_zero_s1	1	77	lookahead2	2	P1_P3_SUB_865_U10	0	sa1	wire	P1_P3_SUB_865_U31	P1_P3_SUB_960_U29	2	2	P1_P3_SUB_865_U10,P1_P3_SUB_865_U31	4957,0,1,18014,w,36044	equivalent	equivalent	shallow
+w1_adaptive_zero_s1	1	78	lookahead2	1	P1_P3_SUB_880_U63	1	sa0	gate	P1_P3_SUB_880_U63	P1_P3_INSTQUEUEWR_ADDR_REG_1_,P1_P3_ADD_996_U7	0	2	P1_P3_SUB_880_U63	12113,1,0,12113,g,1746,10020/	equivalent	equivalent	shallow
+w1_adaptive_zero_s1	1	78	lookahead2	2	P2_P2_ADD_1025_U126	1	sa0	wire	P2_P2_ADD_1025_U126	P2_P2_ADD_986_U126	2	2	P2_P2_ADD_1025_U126,P2_P2_ADD_1025_U60	104713,1,0,104713,w,209358	equivalent	equivalent	shallow
+w1_adaptive_zero_s1	1	92	lookahead2	1	P1_P1_ADD_1015_U25	1	sa0	wire	P1_P1_ADD_1015_U25	~P1_P1_U2467	0	2	P1_P1_ADD_1015_U25	12577,1,0,12577,w,23349	equivalent	equivalent	shallow
+w1_adaptive_zero_s1	1	92	lookahead2	2	P2_P2_ADD_1004_U51	0	sa1	wire	P2_P2_ADD_1004_U180	P2_P2_ADD_986_U180	2	2	P2_P2_ADD_1004_U180,P2_P2_ADD_1004_U51	9723,0,1,96298,w,192464	equivalent	equivalent	shallow

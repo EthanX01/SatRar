@@ -1,0 +1,9 @@
+run	seed	round	policy	hop	target_gate	pin	polarity	alt_kind	attachment	alt_sources	gain	path_gain	deleted_gates	key	addition_cec	removal_cec	stage
+w1_adaptive_zero_s3	3	47	lookahead2	1	P3_ADD_318_U179	1	sa0	gate	P3_ADD_318_U179	P3_PHYADDRPOINTER_REG_11_,P3_ADD_318_U24	0	2	P3_ADD_318_U179	14480,1,0,14480,g,720,29940/	equivalent	equivalent	shallow
+w1_adaptive_zero_s3	3	47	lookahead2	2	P3_ADD_318_U180	0	sa0	wire	P3_ADD_318_U180	P3_ADD_339_U180	2	2	P3_ADD_318_U180,P3_ADD_318_U23	14971,0,0,14971,w,29976	equivalent	equivalent	shallow
+w1_adaptive_zero_s3	3	63	lookahead2	1	P3_U3831	2	sa1	wire	P3_U3831	P3_U6555	0	1	P3_U6083	24621,2,1,24621,w,48308	equivalent	equivalent	shallow
+w1_adaptive_zero_s3	3	63	lookahead2	2	P3_ADD_360_1242_U224	1	sa0	gate	P3_ADD_360_1242_U224	P3_ADD_526_U151,P3_ADD_476_U10,P3_ADD_360_U19	1	1	P3_ADD_360_1242_U21,P3_ADD_360_1242_U224	14170,1,0,14170,g,10686,12208,27760/	equivalent	equivalent	deep
+w1_adaptive_zero_s3	3	68	lookahead2	1	P3_ADD_467_U52	1	sa0	gate	P3_ADD_467_U52	P3_REIP_REG_25_,P3_ADD_467_U151	0	3	P3_ADD_467_U52	27362,1,0,27362,g,1066,53820/	equivalent	equivalent	shallow
+w1_adaptive_zero_s3	3	68	lookahead2	2	P3_ADD_467_U116	0	sa1	wire	P3_ADD_467_U152	P3_ADD_430_U152	3	3	P3_ADD_467_U116,P3_ADD_467_U152,P3_ADD_467_U51	26909,0,1,27363,w,54732	equivalent	equivalent	shallow
+w1_adaptive_zero_s3	3	74	lookahead2	1	P3_SUB_370_U6	0	sa1	wire	P3_GTE_370_U6	P3_SUB_370_U47	0	2	P3_SUB_370_U45,P3_SUB_370_U6	12201,0,1,13378,w,7766	equivalent	equivalent	shallow
+w1_adaptive_zero_s3	3	74	lookahead2	2	P3_SUB_370_U15	0	sa1	wire	satrar_gate_32250	P3_SUB_355_U45	2	2	P3_SUB_370_U15,P3_SUB_370_U23,P3_SUB_370_U47,satrar_gate_32250	2258,0,1,32250,w,7858	equivalent	equivalent	shallow
