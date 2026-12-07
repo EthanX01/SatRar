@@ -130,6 +130,7 @@ int main() {
     std::filesystem::remove(destination);
     std::filesystem::remove(destination.string() + ".rounds.tsv");
     std::filesystem::remove(destination.string() + ".candidates.tsv");
+    std::filesystem::remove(destination.string() + ".lookahead.tsv");
     std::fprintf(stderr, "test_bench_optimize: ok gates=%zu -> %zu commits=%zu rounds=%zu cec_pairs=%zu\n",
                  summary.gatesBefore, summary.gatesAfter, summary.commits, summary.rounds, summary.cecCalls);
     return 0;

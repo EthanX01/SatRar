@@ -257,6 +257,7 @@ struct Metrics {
     };
     std::array<Tier, 2> tiers;
     std::ostream* tierLog = nullptr;
+    std::ostream* lookaheadLog = nullptr;
     std::size_t queries = 0;
     std::size_t wire = 0;
     std::size_t gate = 0;
@@ -282,6 +283,9 @@ struct Metrics {
     std::size_t shallowCutoffs = 0;
     std::size_t zeroGainReserved = 0;
     std::size_t zeroGainCommitted = 0;
+    std::size_t zeroGainPositivePaths = 0;
+    std::size_t lookaheadChildren = 0;
+    std::size_t lookaheadTruncated = 0;
 };
 
 struct SearchResult {
@@ -556,48 +560,83 @@ std::vector<Path> choosePaths(const std::vector<Move>& moves, const std::vector<
     }
     if (options.policy == OptimizeOptions::Policy::Lookahead2) {
         const auto lookaheadStart = Clock::now();
-        const auto expand = [&](const Move& move, Clock::time_point childDeadline) {
+        const auto expand = [&](const Move& move, Clock::time_point childDeadline, const char* childKind,
+                                std::size_t slotIndex) {
+            const auto childStart = Clock::now();
+            const double budgetS = std::max(0.0, std::chrono::duration<double>(childDeadline - childStart).count());
             auto patch = rewrite(parent, move);
             const auto rebuildStart = Clock::now();
             Revision child(patch.materialize(), options.cacheDominatorProjections);
-            metrics.revisionRebuild += elapsed(rebuildStart);
+            const double rebuildS = elapsed(rebuildStart);
+            metrics.revisionRebuild += rebuildS;
             ++metrics.revisionRebuilds;
             const auto pins = childPins(child, patch.affectedVariables(), firstPins, queue, options.batch2);
             auto result = searchPins(child, pins, options, childDeadline, round, 2, move.key, metrics, candidates);
             std::size_t kept = 0;
+            int bestSecondGain = 0;
+            int bestPathGain = 0;
             for (auto& second : result.moves) {
                 if (second.gain <= 0 || move.gain + second.gain <= 0) break;
                 const auto gain = move.gain + second.gain;
+                if (kept == 0) {
+                    bestSecondGain = second.gain;
+                    bestPathGain = gain;
+                }
                 paths.push_back({&move, std::move(second), gain});
                 if (++kept >= options.cecShortlist) break;
+            }
+            const double actualS = elapsed(childStart);
+            const bool truncated = result.consumed < pins.size() || Clock::now() >= childDeadline;
+            ++metrics.lookaheadChildren;
+            if (truncated) ++metrics.lookaheadTruncated;
+            if (move.gain == 0 && kept > 0) ++metrics.zeroGainPositivePaths;
+            if (metrics.lookaheadLog) {
+                *metrics.lookaheadLog << round << '\t' << slotIndex << '\t' << childKind << '\t' << move.gain << '\t'
+                                      << budgetS << '\t' << actualS << '\t' << rebuildS << '\t' << result.consumed
+                                      << '\t' << pins.size() << '\t' << (truncated ? 1 : 0) << '\t' << bestSecondGain
+                                      << '\t' << bestPathGain << '\t' << move.key << '\n';
             }
         };
 
         const Move* reserved = nullptr;
         std::size_t eligible = 0;
+        std::size_t positiveCount = 0;
+        int bestPositiveGain = 0;
         for (const auto& move : moves) {
             if (move.gain < 0) break;
             ++eligible;
-            if (options.reserveZeroGainLookahead && move.gain == 0 &&
-                (!reserved || move.newlySingleUse > reserved->newlySingleUse)) {
+            if (move.gain > 0) {
+                ++positiveCount;
+                bestPositiveGain = std::max(bestPositiveGain, move.gain);
+            }
+            if (move.gain == 0 && (!reserved || move.newlySingleUse > reserved->newlySingleUse)) {
                 reserved = &move;
             }
         }
+        const bool allowReserve =
+            options.reserveZeroGainLookahead &&
+            (!options.adaptiveZeroGainLookahead || bestPositiveGain <= 1 || positiveCount < options.width);
+        if (!allowReserve) reserved = nullptr;
         const auto slots = std::min(eligible, options.width);
         std::size_t explored = 0;
-        const auto now = Clock::now();
-        if (reserved && now < deadline) {
-            // Give the reserved child one share of the time before the other children search.
+        if (reserved && Clock::now() < deadline && slots > 0) {
+            const auto now = Clock::now();
             const auto share = (deadline - now) / static_cast<Clock::duration::rep>(slots);
             ++metrics.zeroGainReserved;
             ++explored;
-            expand(*reserved, now + share);
+            expand(*reserved, now + share, "reserved_zero", explored);
         }
         for (const auto& move : moves) {
-            if (Clock::now() >= deadline || move.gain < 0 || explored >= slots) break;
+            const auto now = Clock::now();
+            if (now >= deadline || move.gain < 0 || explored >= slots) break;
             if (&move == reserved) continue;
+            const auto remainingSlots = slots - explored;
+            const auto childDeadline =
+                options.equalLookaheadShare
+                    ? now + (deadline - now) / static_cast<Clock::duration::rep>(remainingSlots)
+                    : deadline;
             ++explored;
-            expand(move, deadline);
+            expand(move, childDeadline, move.gain == 0 ? "zero" : "positive", explored);
         }
         metrics.lookahead += elapsed(lookaheadStart);
     }
@@ -729,7 +768,8 @@ void traceMove(std::ostream& trace, const Move& move, const VerifiedMove& verifi
 
 OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, std::ostream& log,
                          const std::string& output, Clock::time_point started) {
-    if (!std::isfinite(options.limitSeconds) || options.limitSeconds <= 0 || options.batch1 == 0 ||
+    if (!std::isfinite(options.limitSeconds) || options.limitSeconds <= 0 ||
+        !std::isfinite(options.roundBudgetSeconds) || options.roundBudgetSeconds <= 0 || options.batch1 == 0 ||
         options.batch2 == 0 || options.width == 0 || options.cecShortlist == 0 || options.maxAlternatives == 0) {
         throw std::invalid_argument("optimizer needs a positive finite time and nonzero search limits");
     }
@@ -762,6 +802,14 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
                  "requested_roots\tmarginal_gain\tdeep_s\tstatus\n";
         metrics.tierLog = &tiers;
     }
+    std::ofstream lookaheadTrace;
+    if (options.policy == OptimizeOptions::Policy::Lookahead2) {
+        lookaheadTrace.open(output + ".lookahead.tsv");
+        if (!lookaheadTrace) throw std::runtime_error("cannot open lookahead log");
+        lookaheadTrace << "round\tslot\tchild_kind\tmove_gain\tbudget_s\tactual_s\trebuild_s\t"
+                          "pins_consumed\tpins_total\ttruncated\tbest_second_gain\tbest_path_gain\tmove_key\n";
+        metrics.lookaheadLog = &lookaheadTrace;
+    }
     if (!checkpoint(original, current->circuit(), current->index.gateCount(), output,
                     checker, verifyUntil, started, summary, metrics, log)) return summary;
     summary.status = "CertifiedBaseline";
@@ -776,9 +824,9 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
         metrics.scheduling += elapsed(queueStart);
         if (pins.empty()) break;
         ++summary.rounds;
-        const auto batchUntil = std::min(searchUntil, Clock::now() + seconds(4));
+        const auto batchUntil = std::min(searchUntil, Clock::now() + seconds(options.roundBudgetSeconds));
         const auto firstUntil = options.policy == OptimizeOptions::Policy::Lookahead2
-                                    ? std::min(batchUntil, Clock::now() + seconds(2))
+                                    ? std::min(batchUntil, Clock::now() + seconds(options.roundBudgetSeconds * 0.5))
                                     : batchUntil;
         auto first = searchPins(*current, pins, options, firstUntil, summary.rounds, 1,
                                 "revision:" + std::to_string(summary.commits), metrics, candidates);
@@ -849,6 +897,9 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
         << " promoted=" << metrics.tiers[0].promoted + metrics.tiers[1].promoted
         << " improved=" << metrics.tiers[0].improved + metrics.tiers[1].improved
         << " zero_gain_reserved=" << metrics.zeroGainReserved << " zero_gain_committed=" << metrics.zeroGainCommitted
+        << " zero_gain_positive_paths=" << metrics.zeroGainPositivePaths
+        << " lookahead_children=" << metrics.lookaheadChildren
+        << " lookahead_truncated=" << metrics.lookaheadTruncated
         << " elapsed_s=" << elapsed(started) << '\n';
     return summary;
 }
@@ -893,6 +944,9 @@ int runOptimizeCommand(int argc, char** argv) {
             options.rankAlternatives = true;
         } else if (flag == "--no-projection-cache") options.cacheDominatorProjections = false;
         else if (flag == "--no-zero-lookahead") options.reserveZeroGainLookahead = false;
+        else if (flag == "--adaptive-zero-lookahead") options.adaptiveZeroGainLookahead = true;
+        else if (flag == "--equal-lookahead-share") options.equalLookaheadShare = true;
+        else if (flag == "--round-budget-seconds") options.roundBudgetSeconds = std::stod(need());
         else if (flag == "--limit-seconds") options.limitSeconds = std::stod(need());
         else if (flag == "--batch1") options.batch1 = std::stoull(need());
         else if (flag == "--max-commits" || flag == "--defer-rounds") options.maxCommits = std::stoull(need());

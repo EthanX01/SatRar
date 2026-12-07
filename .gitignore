@@ -13,6 +13,7 @@ satrar-circuit-v2/build-macos/
 satrar-circuit-v2/results/**/*.bench
 satrar-circuit-v2/results/**/*.candidates.tsv
 satrar-circuit-v2/results/**/*.tiers.tsv
+satrar-circuit-v2/results/**/*.lookahead.tsv
 satrar-circuit-v2/results/**/*.log
 satrar-circuit-v2/results/b17_optimized.bench
 satrar-circuit-v2/results/b17_optimized.bench.rounds.tsv

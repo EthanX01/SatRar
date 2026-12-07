@@ -40,6 +40,9 @@ class RunConfig:
     rank_alternatives: bool = True
     projection_cache: bool = True
     zero_lookahead: bool = True
+    adaptive_zero_lookahead: bool = False
+    equal_lookahead_share: bool = False
+    round_budget_seconds: float = 4.0
 
 
 def repo_root() -> Path:
@@ -258,6 +261,43 @@ def build_suite(suite: str, include_focused: bool) -> List[RunConfig]:
             RunConfig("dryrun_off", limit_seconds=5, zero_lookahead=False),
             RunConfig("dryrun_on", limit_seconds=5, zero_lookahead=True),
         ]
+    if suite == "stage3-width":
+        return [
+            RunConfig("w1_off", limit_seconds=60, width=1, zero_lookahead=False),
+            RunConfig("w2_off", limit_seconds=60, width=2, zero_lookahead=False),
+            RunConfig("w3_off", limit_seconds=60, width=3, zero_lookahead=False),
+            RunConfig("w4_off", limit_seconds=60, width=4, zero_lookahead=False),
+        ]
+    if suite == "stage3-policy":
+        return [
+            RunConfig("baseline_off", limit_seconds=60, width=3, zero_lookahead=False),
+            RunConfig("fixed_zero", limit_seconds=60, width=3, zero_lookahead=True),
+            RunConfig("adaptive_zero", limit_seconds=60, width=3, zero_lookahead=True, adaptive_zero_lookahead=True),
+            RunConfig("equal_share_off", limit_seconds=60, width=3, zero_lookahead=False, equal_lookahead_share=True),
+            RunConfig("shallow_off", limit_seconds=60, width=3, gate_search="shallow-only", zero_lookahead=False),
+            RunConfig("round8_off", limit_seconds=60, width=3, zero_lookahead=False, round_budget_seconds=8.0),
+        ]
+    if suite == "stage3-focused":
+        return [
+            RunConfig(
+                "focused_off",
+                limit_seconds=40,
+                gate_search="shallow-only",
+                batch1=4,
+                batch2=24,
+                width=1,
+                zero_lookahead=False,
+            ),
+            RunConfig(
+                "focused_on",
+                limit_seconds=40,
+                gate_search="shallow-only",
+                batch1=4,
+                batch2=24,
+                width=1,
+                zero_lookahead=True,
+            ),
+        ]
     configs: List[RunConfig] = []
     if suite in ("smoke", "full"):
         configs.extend(
@@ -332,6 +372,12 @@ def build_command(binary: Path, input_path: Path, output_path: Path, cfg: RunCon
         cmd.append("--no-projection-cache")
     if not cfg.zero_lookahead:
         cmd.append("--no-zero-lookahead")
+    if cfg.adaptive_zero_lookahead:
+        cmd.append("--adaptive-zero-lookahead")
+    if cfg.equal_lookahead_share:
+        cmd.append("--equal-lookahead-share")
+    if cfg.round_budget_seconds != 4.0:
+        cmd.extend(["--round-budget-seconds", f"{cfg.round_budget_seconds:g}"])
     return cmd
 
 
@@ -411,15 +457,16 @@ def write_markdown_summary(
     lines.append("## Per-Run Results")
     lines.append("")
     lines.append(
-        "| Run | Seed | Limit(s) | Wall(s) | Status | Gates | Saved | Moves | Zero Res/Com | Queries | Queries/s | "
+        "| Run | Seed | Limit(s) | Wall(s) | Status | Gates | Saved | Moves | Zero Res/Pos/Com | Lookahead Trunc | Queries | Queries/s | "
         "Search(s) | Projection(s) | Lookahead(s) | Rebuild(s) | Serialize(s) | CEC(s) | Disk Verify |"
     )
-    lines.append("|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
+    lines.append("|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
     for r in summary_rows:
         lines.append(
             f"| {r['config']} | {r['seed']} | {r['limit_s']} | {r['wall_s']} | {r['status']} | "
             f"{r['gates_before']} -> {r['gates_after']} | {r['saved']} | {r['commits']} | "
-            f"{r['zero_gain_reserved']}/{r['zero_gain_committed']} | {r['queries']} | "
+            f"{r['zero_gain_reserved']}/{r['zero_gain_positive_paths']}/{r['zero_gain_committed']} | "
+            f"{r['lookahead_truncated']}/{r['lookahead_children']} | {r['queries']} | "
             f"{r['queries_per_s']} | {r['search_s']} | {r['projection_s']} | {r['lookahead_s']} | "
             f"{r['revision_rebuild_s']} | {r['serialize_s']} | {r['cec_s']} | {r['disk_verify']} |"
         )
@@ -460,9 +507,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run reproducible sequential satrar_v2 benchmarks.")
     parser.add_argument(
         "--suite",
-        choices=("smoke", "standard", "full", "b01-dryrun"),
+        choices=("smoke", "standard", "full", "b01-dryrun", "stage3-width", "stage3-policy", "stage3-focused"),
         default="full",
         help="Benchmark suite to run (default: full = 30s smoke + 60s standard).",
+    )
+    parser.add_argument(
+        "--configs",
+        default=None,
+        help="Optional comma-separated subset of config names from the selected suite.",
     )
     parser.add_argument(
         "--include-focused",
@@ -530,6 +582,11 @@ def main() -> int:
     input_sha = sha256_file(input_path)
     input_stats = read_bench_stats(binary, input_path, root, env)
     configs = build_suite(args.suite, args.include_focused)
+    if args.configs:
+        wanted = {item.strip() for item in args.configs.split(",") if item.strip()}
+        configs = [cfg for cfg in configs if cfg.name in wanted]
+        if not configs:
+            raise ValueError(f"No configs matched --configs={args.configs}")
 
     manifest: Dict[str, object] = {
         "created_at": dt.datetime.now().astimezone().isoformat(),
@@ -703,6 +760,9 @@ def main() -> int:
                 "width": cfg.width,
                 "cec_shortlist": cfg.cec_shortlist,
                 "zero_reserved": cfg.zero_lookahead,
+                "adaptive_zero": cfg.adaptive_zero_lookahead,
+                "equal_share": cfg.equal_lookahead_share,
+                "round_budget_s": f"{cfg.round_budget_seconds:g}",
                 "gates_before": gates_before,
                 "gates_after": gates_after,
                 "saved": saved,
@@ -742,7 +802,10 @@ def main() -> int:
                 "move_cec_s": format_float(profile_kv.get("move_cec_s", 0)),
                 "cec_s": format_float(profile_kv.get("cec_s", 0)),
                 "zero_gain_reserved": profile_kv.get("zero_gain_reserved", "0"),
+                "zero_gain_positive_paths": profile_kv.get("zero_gain_positive_paths", "0"),
                 "zero_gain_committed": profile_kv.get("zero_gain_committed", "0"),
+                "lookahead_children": profile_kv.get("lookahead_children", "0"),
+                "lookahead_truncated": profile_kv.get("lookahead_truncated", "0"),
                 "input_sha256": input_sha,
                 "output_sha256": output_sha,
                 "output_path": rel_or_abs(bench_out, root),

@@ -21,6 +21,12 @@ struct OptimizeOptions {
     bool rankAlternatives = false;
     bool cacheDominatorProjections = true;
     bool reserveZeroGainLookahead = true;
+    /// Reserve a zero-gain first-step slot only when positive-gain moves are modest (best gain <= 1 or count < width).
+    bool adaptiveZeroGainLookahead = false;
+    /// Split remaining lookahead budget equally across remaining child slots instead of letting earlier positive children consume all time.
+    bool equalLookaheadShare = false;
+    /// Per-round search cap in seconds (hop-1 uses half of this budget under Lookahead2).
+    double roundBudgetSeconds = 4.0;
     double limitSeconds = 1800;
     /// Distinct receiving pins drawn from the persistent queue per batch.
     std::size_t batch1 = 100;
