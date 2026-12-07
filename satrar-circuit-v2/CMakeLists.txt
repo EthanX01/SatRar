@@ -99,7 +99,17 @@ add_library(satrar_v2_verify STATIC
     src/rar/NativeRewrite.cpp
 )
 target_link_libraries(satrar_v2_verify PUBLIC satrar_v2_aig satrar_v2_rar)
-set(SATRAR_ABC_EXECUTABLE "${CMAKE_CURRENT_SOURCE_DIR}/../satrar-cpp/tools/abc/bin/yosys-abc.exe"
+if(WIN32)
+    set(SATRAR_DEFAULT_ABC_EXECUTABLE "${CMAKE_CURRENT_SOURCE_DIR}/../satrar-cpp/tools/abc/bin/yosys-abc.exe")
+else()
+    find_program(SATRAR_FOUND_ABC NAMES yosys-abc abc)
+    if(SATRAR_FOUND_ABC)
+        set(SATRAR_DEFAULT_ABC_EXECUTABLE "${SATRAR_FOUND_ABC}")
+    else()
+        set(SATRAR_DEFAULT_ABC_EXECUTABLE "")
+    endif()
+endif()
+set(SATRAR_ABC_EXECUTABLE "${SATRAR_DEFAULT_ABC_EXECUTABLE}"
     CACHE FILEPATH "ABC executable used for equivalence checks")
 target_compile_definitions(satrar_v2_verify PRIVATE SATRAR_CONFIGURED_ABC="${SATRAR_ABC_EXECUTABLE}")
 if(SATRAR_BUILD_CADICAL)

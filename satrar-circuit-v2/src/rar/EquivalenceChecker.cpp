@@ -9,6 +9,7 @@
 #include <fstream>
 #include <regex>
 #include <sstream>
+#include <thread>
 #include <unordered_map>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -16,6 +17,9 @@
 #endif
 #include <windows.h>
 #else
+#include <cerrno>
+#include <csignal>
+#include <fcntl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -95,7 +99,8 @@ std::filesystem::path defaultAbc() {
         return configured;
     }
 #ifdef SATRAR_CONFIGURED_ABC
-    if (std::filesystem::is_regular_file(SATRAR_CONFIGURED_ABC)) return SATRAR_CONFIGURED_ABC;
+    std::error_code ignored;
+    if (std::filesystem::is_regular_file(SATRAR_CONFIGURED_ABC, ignored)) return SATRAR_CONFIGURED_ABC;
 #endif
     return {};
 }
@@ -137,11 +142,125 @@ bool runAbc(const std::filesystem::path& executable, const std::filesystem::path
     exitCode = static_cast<int>(status);
     return true;
 #else
-    (void)executable;
-    (void)directory;
-    (void)timeoutMilliseconds;
-    exitCode = 1;
-    return false;
+    std::error_code ec;
+    const auto resolved = executable.is_absolute() ? executable : std::filesystem::absolute(executable, ec);
+    std::string bin = (ec ? executable : resolved).string();
+    const std::string dir = directory.string();
+    const std::string logPath = (directory / "abc.log").string();
+
+    const int logFd = open(logPath.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0600);
+    if (logFd < 0) {
+        exitCode = 1;
+        return false;
+    }
+    const int devNull = open("/dev/null", O_RDONLY);
+    int execPipe[2] = {-1, -1};
+    if (pipe(execPipe) != 0) {
+        close(logFd);
+        if (devNull >= 0) close(devNull);
+        exitCode = 1;
+        return false;
+    }
+    if (fcntl(execPipe[0], F_SETFD, FD_CLOEXEC) != 0 || fcntl(execPipe[1], F_SETFD, FD_CLOEXEC) != 0) {
+        close(execPipe[0]);
+        close(execPipe[1]);
+        close(logFd);
+        if (devNull >= 0) close(devNull);
+        exitCode = 1;
+        return false;
+    }
+
+    char argFlagS[] = "-s";
+    char argFlagF[] = "-f";
+    char argScript[] = "script.abc";
+    char* const argv[] = {bin.data(), argFlagS, argFlagF, argScript, nullptr};
+
+    const auto started = std::chrono::steady_clock::now();
+    const auto deadline = started + std::chrono::milliseconds(timeoutMilliseconds);
+    const pid_t pid = fork();
+    if (pid == 0) {
+        const auto failChild = [&](int err, int code) {
+            const ssize_t ignored = write(execPipe[1], &err, sizeof(err));
+            (void)ignored;
+            _exit(code);
+        };
+        (void)setpgid(0, 0);
+        close(execPipe[0]);
+        if (devNull >= 0) {
+            if (dup2(devNull, STDIN_FILENO) < 0) failChild(errno, 126);
+            if (devNull != STDIN_FILENO) close(devNull);
+        }
+        if (dup2(logFd, STDOUT_FILENO) < 0 || dup2(logFd, STDERR_FILENO) < 0) failChild(errno, 126);
+        if (logFd != STDOUT_FILENO && logFd != STDERR_FILENO) close(logFd);
+        if (chdir(dir.c_str()) != 0) failChild(errno, 126);
+        execv(bin.c_str(), argv);
+        failChild(errno, 127);
+    }
+
+    close(logFd);
+    if (devNull >= 0) close(devNull);
+    close(execPipe[1]);
+    if (pid < 0) {
+        close(execPipe[0]);
+        exitCode = 1;
+        return false;
+    }
+
+    int childErrno = 0;
+    std::size_t received = 0;
+    auto* buffer = reinterpret_cast<char*>(&childErrno);
+    while (received < sizeof(childErrno)) {
+        const ssize_t count = read(execPipe[0], buffer + received, sizeof(childErrno) - received);
+        if (count > 0) {
+            received += static_cast<std::size_t>(count);
+        } else if (count == 0) {
+            break;
+        } else if (errno != EINTR) {
+            break;
+        }
+    }
+    close(execPipe[0]);
+    if (received > 0) {
+        int status = 0;
+        while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        exitCode = 1;
+        return false;
+    }
+
+    int status = 0;
+    for (;;) {
+        const pid_t state = waitpid(pid, &status, WNOHANG);
+        if (state == pid) {
+            if (WIFEXITED(status)) {
+                exitCode = WEXITSTATUS(status);
+            } else if (WIFSIGNALED(status)) {
+                exitCode = 128 + WTERMSIG(status);
+            } else {
+                exitCode = 1;
+            }
+            return true;
+        }
+        if (state < 0 && errno != EINTR) {
+            kill(-pid, SIGKILL);
+            kill(pid, SIGKILL);
+            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+            exitCode = 1;
+            return false;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+            kill(-pid, SIGKILL);
+            kill(pid, SIGKILL);
+            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+            exitCode = -1;
+            return false;
+        }
+        const auto remaining = deadline - now;
+        const auto poll = (now - started) < std::chrono::milliseconds(50)
+                              ? std::chrono::milliseconds(1)
+                              : std::chrono::milliseconds(5);
+        std::this_thread::sleep_for(remaining < poll ? remaining : poll);
+    }
 #endif
 }
 
@@ -258,7 +377,10 @@ const char* equivalenceVerdictName(EquivalenceVerdict verdict) noexcept {
 EquivalenceChecker::EquivalenceChecker() : abc_(defaultAbc()) {}
 EquivalenceChecker::EquivalenceChecker(std::filesystem::path abcExecutable) : abc_(std::move(abcExecutable)) {}
 
-bool EquivalenceChecker::available() const { return std::filesystem::is_regular_file(abc_); }
+bool EquivalenceChecker::available() const {
+    std::error_code ignored;
+    return !abc_.empty() && std::filesystem::is_regular_file(abc_, ignored);
+}
 
 EquivalenceResult EquivalenceChecker::check(const aig::Circuit& golden, const aig::Circuit& candidate,
                                             std::optional<std::uint32_t> timeoutSeconds,
