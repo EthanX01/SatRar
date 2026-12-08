@@ -120,7 +120,8 @@ aig::Circuit Rewriter::addAlternative(const aig::Circuit& circuit, const Alterna
         };
         const bool isSa1 = attachment.dominatorStuckAt == analysis::StuckAt::One;
         if constexpr (std::is_same_v<std::decay_t<decltype(candidate)>, WireAlternative>) {
-            if ((!isSa1 && candidate.source == Literal(1)) || (isSa1 && candidate.source == Literal(0))) {
+            // AND(dom, 1) == dom (sa0) and OR(dom, ~1) == OR(dom, 0) == dom (sa1).
+            if (candidate.source == Literal(1)) {
                 return;
             }
         }

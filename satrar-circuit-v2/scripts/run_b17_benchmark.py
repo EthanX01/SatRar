@@ -46,6 +46,7 @@ class RunConfig:
     round_budget_seconds: float = 4.0
     checkpoint_every: int = 1
     checkpoint_interval_seconds: float = 0.0
+    checkpoint_only_cec: bool = True
     multi_pass: bool = False
     compact_logs: bool = False
     causal_zero_lookahead: bool = False
@@ -477,6 +478,10 @@ def build_command(binary: Path, input_path: Path, output_path: Path, cfg: RunCon
         cmd.extend(["--checkpoint-every", str(cfg.checkpoint_every)])
     if cfg.checkpoint_interval_seconds > 0.0:
         cmd.extend(["--checkpoint-interval-seconds", f"{cfg.checkpoint_interval_seconds:g}"])
+    if cfg.checkpoint_only_cec:
+        cmd.append("--checkpoint-only-cec")
+    else:
+        cmd.append("--step-cec")
     if cfg.multi_pass:
         cmd.append("--multi-pass")
     if cfg.compact_logs:
@@ -707,6 +712,16 @@ def main() -> int:
         help="Extra seconds beyond --limit-seconds before runner kills a hung subprocess (default: 120).",
     )
     parser.add_argument(
+        "--step-cec",
+        action="store_true",
+        help="Require per-step addition/removal ABC &cec in addition to checkpoint CEC.",
+    )
+    parser.add_argument(
+        "--checkpoint-only-cec",
+        action="store_true",
+        help="Skip per-step ABC &cec and certify only via periodic/final disk-reloaded checkpoints (default).",
+    )
+    parser.add_argument(
         "--allow-dirty",
         action="store_true",
         help="Allow running on a dirty git working tree (still recorded in manifest).",
@@ -787,6 +802,12 @@ def main() -> int:
         if args.stall_seconds < 0:
             raise ValueError("--stall-seconds must be non-negative.")
         configs = [dataclasses.replace(cfg, stall_seconds=args.stall_seconds) for cfg in configs]
+    if args.step_cec and args.checkpoint_only_cec:
+        raise ValueError("Cannot pass both --step-cec and --checkpoint-only-cec.")
+    if args.step_cec:
+        configs = [dataclasses.replace(cfg, checkpoint_only_cec=False) for cfg in configs]
+    elif args.checkpoint_only_cec:
+        configs = [dataclasses.replace(cfg, checkpoint_only_cec=True) for cfg in configs]
 
     manifest: Dict[str, object] = {
         "created_at": dt.datetime.now().astimezone().isoformat(),
@@ -968,6 +989,8 @@ def main() -> int:
                 "round_budget_s": f"{cfg.round_budget_seconds:g}",
                 "checkpoint_every": cfg.checkpoint_every,
                 "checkpoint_interval_s": f"{cfg.checkpoint_interval_seconds:g}",
+                "checkpoint_only_cec": cfg.checkpoint_only_cec,
+                "checkpoint_rollbacks": profile_kv.get("checkpoint_rollbacks", "0"),
                 "gates_before": gates_before,
                 "gates_after": gates_after,
                 "saved": saved,
@@ -998,6 +1021,11 @@ def main() -> int:
                 "setup_s": format_float(profile_kv.get("setup_s", 0)),
                 "projection_builds": profile_kv.get("projection_builds", "0"),
                 "projection_cache_hits": profile_kv.get("projection_cache_hits", "0"),
+                "single_affected_nary": profile_kv.get("single_affected_nary", "0"),
+                "single_affected_unary": profile_kv.get("single_affected_unary", "0"),
+                "multi_affected_gates": profile_kv.get("multi_affected_gates", "0"),
+                "multi_affected_xor": profile_kv.get("multi_affected_xor", "0"),
+                "projection_skipped": profile_kv.get("projection_skipped", "0"),
                 "shallow_s": format_float(profile_kv.get("shallow_s", 0)),
                 "deep_s": format_float(profile_kv.get("deep_s", 0)),
                 "shallow_trials": profile_kv.get("shallow_trials", "0"),
@@ -1023,6 +1051,7 @@ def main() -> int:
                 "sa1_committed": profile_kv.get("sa1_committed", "0"),
                 "backtracks": profile_kv.get("backtracks", "0"),
                 "backtrack_wins": profile_kv.get("backtrack_wins", "0"),
+                "post_backtrack_improvements": profile_kv.get("post_backtrack_improvements", "0"),
                 "negative_floor": cfg.negative_lookahead_floor,
                 "lookahead_children": profile_kv.get("lookahead_children", "0"),
                 "lookahead_truncated": profile_kv.get("lookahead_truncated", "0"),

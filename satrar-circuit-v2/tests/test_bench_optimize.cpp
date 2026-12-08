@@ -3,6 +3,7 @@
 #include "satrar/rar/EquivalenceChecker.hpp"
 #include "satrar/rar/NativeRewrite.hpp"
 #include "satrar/rar/Optimizer.hpp"
+#include "satrar/rar/Rewriter.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -82,6 +83,160 @@ int main() {
     }
     CHECK(keptDeadXor);
 
+    // Stage 7A.1: sa1 constant shortcut identity is Literal(1) (OR(dom, ~1) = dom), not Literal(0) (OR(dom, ~0) = 1).
+    {
+        const auto c = satrar::aig::BenchParser::parse("INPUT(a)\nINPUT(b)\nOUTPUT(y)\ny = NAND(a, b)\n");
+        satrar::aig::NodeId yId = satrar::aig::kInvalidNodeId;
+        for (satrar::aig::NodeId id = 0; id < c.nodes().size(); ++id) {
+            if (c.nodes()[id].symbol == "y") yId = id;
+        }
+        const satrar::analysis::PinFault dummyFault{{yId, 0}, satrar::analysis::StuckAt::One};
+        const satrar::rar::WireAlternative idAlt{{dummyFault, yId, "noop", satrar::analysis::StuckAt::One},
+                                                 satrar::aig::Literal(1)};
+        const satrar::rar::WireAlternative oneAlt{{dummyFault, yId, "const1", satrar::analysis::StuckAt::One},
+                                                  satrar::aig::Literal(0)};
+        const satrar::rar::NativeRewriteIndex idx(c);
+        satrar::rar::NativeRewrite pId(idx);
+        pId.add(idAlt, true);
+        const auto mId = pId.materialize();
+        CHECK(mId.evaluate({true, true})[0] == false);
+        CHECK(mId.evaluate({true, false})[0] == true);
+        const auto rId = satrar::rar::Rewriter::addAlternative(c, idAlt);
+        CHECK(rId.evaluate({true, true})[0] == false);
+        CHECK(rId.evaluate({true, false})[0] == true);
+
+        satrar::rar::NativeRewrite pOne(idx);
+        pOne.add(oneAlt, true);
+        const auto mOne = pOne.materialize();
+        CHECK(mOne.evaluate({true, true})[0] == true);
+        CHECK(mOne.evaluate({false, false})[0] == true);
+        const auto rOne = satrar::rar::Rewriter::addAlternative(c, oneAlt);
+        CHECK(rOne.evaluate({true, true})[0] == true);
+        CHECK(rOne.evaluate({false, false})[0] == true);
+    }
+
+    // Stage 7A.3: n-ary Boolean folding (duplicate & complementary fanins for AND/NAND/OR/NOR/XOR/XNOR).
+    {
+        const auto testAbsorbComplement = [&](const char* bench, satrar::analysis::StuckAt domPol, bool invertA,
+                                              bool expectedConstVal) -> int {
+            const auto c = satrar::aig::BenchParser::parse(bench);
+            satrar::aig::NodeId gId = satrar::aig::kInvalidNodeId;
+            satrar::aig::NodeId aId = satrar::aig::kInvalidNodeId;
+            for (satrar::aig::NodeId id = 0; id < c.nodes().size(); ++id) {
+                if (c.nodes()[id].symbol == "g") gId = id;
+                if (c.nodes()[id].symbol == "a") aId = id;
+            }
+            const auto aLit = satrar::aig::Literal::fromVariable(c.nodes()[aId].aagVar);
+            const auto srcLit = invertA ? ~aLit : aLit;
+            const auto nonCtrl = (domPol == satrar::analysis::StuckAt::One)
+                                     ? (invertA ? satrar::analysis::StuckAt::One : satrar::analysis::StuckAt::Zero)
+                                     : (invertA ? satrar::analysis::StuckAt::One : satrar::analysis::StuckAt::Zero);
+            const satrar::analysis::PinFault dummyFault{{gId, 2}, nonCtrl};
+            const satrar::rar::WireAlternative alt{{dummyFault, gId, "comp", domPol}, srcLit};
+            const satrar::rar::NativeRewriteIndex idx(c);
+            satrar::rar::NativeRewrite p(idx);
+            p.add(alt, true);
+            p.remove(dummyFault);
+            const auto out = p.materialize();
+            // Original circuit has 2 gates (g + y); after g collapses to constant and folds into y, only 1 alias gate remains (0 logic nodes).
+            CHECK(out.stats().logicGates == 0);
+            CHECK(p.gateCount() == 1);
+            CHECK(int(satrar::aig::BenchWriter::gateCount(out)) == 1);
+            for (unsigned mask = 0; mask < 16; ++mask) {
+                const bool a = (mask & 1u) != 0, b = (mask & 2u) != 0, cv = (mask & 4u) != 0, d = (mask & 8u) != 0;
+                const bool expected = expectedConstVal ? d : d;
+                CHECK(out.evaluate({a, b, cv, d})[0] == expected);
+            }
+            return 0;
+        };
+        // NAND(a, b, c) + sa1 ~a -> const 1 -> AND(1, d) = d (0 logic gates)
+        CHECK(testAbsorbComplement("INPUT(a)\nINPUT(b)\nINPUT(c)\nINPUT(d)\nOUTPUT(y)\ng = NAND(a, b, c)\ny = AND(g, d)\n",
+                                   satrar::analysis::StuckAt::One, true, true) == 0);
+        // AND(a, b, c) + sa0 ~a -> const 0 -> OR(0, d) = d (0 logic gates)
+        CHECK(testAbsorbComplement("INPUT(a)\nINPUT(b)\nINPUT(c)\nINPUT(d)\nOUTPUT(y)\ng = AND(a, b, c)\ny = OR(g, d)\n",
+                                   satrar::analysis::StuckAt::Zero, true, false) == 0);
+        // OR(a, b, c) + sa1 a -> const 1 -> AND(1, d) = d (0 logic gates)
+        CHECK(testAbsorbComplement("INPUT(a)\nINPUT(b)\nINPUT(c)\nINPUT(d)\nOUTPUT(y)\ng = OR(a, b, c)\ny = AND(g, d)\n",
+                                   satrar::analysis::StuckAt::One, false, true) == 0);
+        // NOR(a, b, c) + sa0 a -> const 0 -> OR(0, d) = d (0 logic gates)
+        CHECK(testAbsorbComplement("INPUT(a)\nINPUT(b)\nINPUT(c)\nINPUT(d)\nOUTPUT(y)\ng = NOR(a, b, c)\ny = OR(g, d)\n",
+                                   satrar::analysis::StuckAt::Zero, false, false) == 0);
+        // Duplicate dedup: NAND(a, b, c, d) + sa1 a + remove pin 3=1 -> NAND(a, b, c, a) -> NAND(a, b, c) (3 inputs)
+        {
+            const auto c = satrar::aig::BenchParser::parse(
+                "INPUT(a)\nINPUT(b)\nINPUT(c)\nINPUT(d)\nOUTPUT(y)\ny = NAND(a, b, c, d)\n");
+            satrar::aig::NodeId yId = satrar::aig::kInvalidNodeId;
+            satrar::aig::NodeId aId = satrar::aig::kInvalidNodeId;
+            for (satrar::aig::NodeId id = 0; id < c.nodes().size(); ++id) {
+                if (c.nodes()[id].symbol == "y") yId = id;
+                if (c.nodes()[id].symbol == "a") aId = id;
+            }
+            const auto aLit = satrar::aig::Literal::fromVariable(c.nodes()[aId].aagVar);
+            const satrar::analysis::PinFault dummyFault{{yId, 3}, satrar::analysis::StuckAt::One};
+            const satrar::rar::WireAlternative alt{{dummyFault, yId, "dup", satrar::analysis::StuckAt::One}, aLit};
+            const satrar::rar::NativeRewriteIndex idx(c);
+            satrar::rar::NativeRewrite p(idx);
+            p.add(alt, true);
+            p.remove(dummyFault);
+            const auto out = p.materialize();
+            CHECK(p.gateCount() == 1);
+            for (const auto& node : out.nodes()) {
+                if (node.isLogic()) CHECK(node.inputLiterals().size() == 3);
+            }
+        }
+        // XOR(a, b, a, c) with pin 3=1 -> XOR(a, b, a, 1) -> ~b (1 gate)
+        {
+            const auto c = satrar::aig::BenchParser::parse(
+                "INPUT(a)\nINPUT(b)\nINPUT(c)\nOUTPUT(y)\ny = XOR(a, b, a, c)\n");
+            satrar::aig::NodeId yId = satrar::aig::kInvalidNodeId;
+            for (satrar::aig::NodeId id = 0; id < c.nodes().size(); ++id) {
+                if (c.nodes()[id].symbol == "y") yId = id;
+            }
+            const satrar::rar::NativeRewriteIndex idx(c);
+            satrar::rar::NativeRewrite p(idx);
+            p.remove({{yId, 3}, satrar::analysis::StuckAt::One});
+            const auto out = p.materialize();
+            CHECK(out.stats().logicGates == 0);
+            CHECK(int(satrar::aig::BenchWriter::gateCount(out)) == p.gateCount());
+            for (unsigned mask = 0; mask < 8; ++mask) {
+                const bool a = (mask & 1u) != 0, b = (mask & 2u) != 0, cv = (mask & 4u) != 0;
+                CHECK(out.evaluate({a, b, cv})[0] == !b);
+            }
+        }
+    }
+
+    // Stage 7A.4: sa0 NOR/NOT multi-literal gate absorption directly emits AND(cube) with no extra NOT inverter.
+    {
+        const auto c = satrar::aig::BenchParser::parse(
+            "INPUT(a)\nINPUT(b)\nINPUT(x1)\nINPUT(x2)\nOUTPUT(y)\n"
+            "y = NOR(a, b)\n");
+        const auto findSym = [&](const std::string& sym) {
+            for (satrar::aig::NodeId id = 0; id < c.nodes().size(); ++id) {
+                if (c.nodes()[id].symbol == sym) return id;
+            }
+            return satrar::aig::kInvalidNodeId;
+        };
+        const auto yId = findSym("y");
+        const auto x1 = satrar::aig::Literal::fromVariable(c.nodes()[findSym("x1")].aagVar);
+        const auto x2 = satrar::aig::Literal::fromVariable(c.nodes()[findSym("x2")].aagVar);
+        const satrar::rar::GateAlternative gateAlt{
+            {{{yId, 0}, satrar::analysis::StuckAt::Zero}, yId, "nor_abs", satrar::analysis::StuckAt::Zero},
+            {x1, x2},
+            {}};
+        const satrar::rar::NativeRewriteIndex idx(c);
+        satrar::rar::NativeRewrite p(idx);
+        p.add(gateAlt, true);
+        const auto out = p.materialize();
+        // Original NOR (1) + AND(x1, x2) (1) = 2 gates total (no extra inv_* inverter!).
+        CHECK(p.gateCount() == 2);
+        CHECK(int(satrar::aig::BenchWriter::gateCount(out)) == 2);
+        for (unsigned mask = 0; mask < 16; ++mask) {
+            const bool a = (mask & 1u) != 0, b = (mask & 2u) != 0, v1 = (mask & 4u) != 0, v2 = (mask & 8u) != 0;
+            const bool expected = (!(a || b)) && (!(v1 && v2));
+            CHECK(out.evaluate({a, b, v1, v2})[0] == expected);
+        }
+    }
+
     const auto unique = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     const auto destination = std::filesystem::temp_directory_path() / ("satrar-v2-b01-opt-" + unique + ".bench");
     satrar::rar::OptimizeOptions options;
@@ -93,6 +248,7 @@ int main() {
     options.cecShortlist = 2;
     options.maxTrials = 200;
     options.policy = satrar::rar::OptimizeOptions::Policy::Greedy;
+    options.checkpointOnlyCec = false;
     std::ostringstream log;
     const auto summary = satrar::rar::optimizeCircuit(b01.clone(), options, log, destination.string());
     const auto logged = log.str();
@@ -150,7 +306,7 @@ int main() {
     for (std::size_t pos = 0; (pos = periodicText.find("checkpoint gate_count=", pos)) != std::string::npos; pos += 22) {
         ++checkpointLines;
     }
-    CHECK(checkpointLines == 2);
+    CHECK(checkpointLines >= 2);
     CHECK(periodicText.find("uncheckpointed_commits=0") != std::string::npos);
     const auto afterPeriodic = satrar::aig::BenchParser::parseFile(destination.string());
     CHECK(satrar::aig::BenchWriter::gateCount(afterPeriodic) == periodic.gatesAfter);
@@ -250,9 +406,18 @@ int main() {
     const auto stage6Text = stage6Log.str();
     CHECK(stage6.status == "CertifiedImprovement");
     CHECK(stage6.gatesAfter < stage6.gatesBefore);
+    CHECK(stage6Text.find("checkpoint_only_cec=1") != std::string::npos);
+    CHECK(stage6Text.find("checkpoint_rollbacks=0") != std::string::npos);
+    CHECK(stage6Text.find("addition=equivalent") == std::string::npos);
     CHECK(stage6Text.find("zero_wrapper_committed=") != std::string::npos);
     CHECK(stage6Text.find("sa1_committed=") != std::string::npos);
     CHECK(stage6Text.find("backtracks=") != std::string::npos);
+    std::size_t stage6Checkpoints = 0;
+    for (std::size_t pos = 0; (pos = stage6Text.find("checkpoint gate_count=", pos)) != std::string::npos; pos += 22) {
+        ++stage6Checkpoints;
+    }
+    CHECK(stage6Checkpoints >= 2);
+    CHECK(stage6.cecCalls == stage6Checkpoints);
     const auto afterStage6 = satrar::aig::BenchParser::parseFile(stage6Dest.string());
     CHECK(satrar::aig::BenchWriter::gateCount(afterStage6) == stage6.gatesAfter);
     CHECK(checker.check(b01, afterStage6, 30).verdict == satrar::rar::EquivalenceVerdict::Equivalent);

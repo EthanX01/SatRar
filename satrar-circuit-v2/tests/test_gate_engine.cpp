@@ -296,18 +296,26 @@ int main() {
                     }
                     mixByte(0u);
                 }
+                if (engine.statistics().targetConflict) {
+                    satrar::solver::Budget exactBudget;
+                    exactBudget.decisionLimit = 5000;
+                    satrar::analysis::FaultContext exactCtx(iscas.clone());
+                    exactCtx.setPinFault(fault);
+                    const auto exactAns = exactCtx.solveDetection({}, exactBudget, true);
+                    CHECK(exactAns.state == satrar::solver::SolveState::Unsat);
+                }
                 cacheHits += cached.profile().projectionCacheHits;
                 ++queries;
             }
         }
     }
     CHECK(queries == 672);
-    CHECK(totalCandidates == 1526);
-    CHECK(totalConflicts == 0);
+    CHECK(totalCandidates == 1755);
+    CHECK(totalConflicts == 1);
     CHECK(totalRedundantDominators == 0);
-    CHECK(totalTrials == 12598);
-    CHECK(parityHash == 0x33ee6cdc325a4011ULL);
-    CHECK(cacheHits == 490);
+    CHECK(totalTrials == 28243);
+    CHECK(parityHash == 0x4f4166bbcf1dc82eULL);
+    CHECK(cacheHits == 1);
     std::fprintf(stderr,
                  "test_gate_engine: cache parity queries=%zu candidates=%zu conflicts=%zu red_dom=%zu trials=%zu hash=0x%016llx hits=%zu\n",
                  queries, totalCandidates, totalConflicts, totalRedundantDominators, totalTrials,

@@ -357,6 +357,7 @@ MandatoryAssignments FaultContext::computeMandatoryAssignments(const std::vector
             continue;
         }
         unaffected.clear();
+        std::size_t changedCount = 0;
         for (const auto wire : circuit_.faninWires(gate)) {
             const auto edge = circuit_.driverLiteral(wire);
             bool changed = false;
@@ -366,25 +367,39 @@ MandatoryAssignments FaultContext::computeMandatoryAssignments(const std::vector
                 const auto driver = circuit_.findNodeByAigVar(edge.variable());
                 changed = driver < nodeCount && affectedStamp_[driver] == affectedMark;
             }
-            if (!changed) {
+            if (changed) {
+                ++changedCount;
+            } else {
                 unaffected.push_back(edge);
             }
         }
         const auto kind = circuit_.nodes()[gate].gateKind();
-        if (kind == aig::GateKind::Xor || kind == aig::GateKind::Xnor) {
-            continue;
-        }
-        if (unaffected.size() == 1) {
-            if (const auto required = sideInputRequirement(kind, unaffected.front())) {
-                requirements_.push_back(*required);
+        if (changedCount != 1) {
+            reconvergent = true;
+            ++profile_.multiAffectedGates;
+            if (kind == aig::GateKind::Xor || kind == aig::GateKind::Xnor) {
+                ++profile_.multiAffectedXor;
             }
         } else {
-            reconvergent = true;
+            if (kind == aig::GateKind::Not || kind == aig::GateKind::Buf) {
+                ++profile_.singleAffectedUnary;
+            } else if (unaffected.size() >= 2) {
+                ++profile_.singleAffectedNary;
+            }
+        }
+        if (kind != aig::GateKind::Xor && kind != aig::GateKind::Xnor) {
+            for (const auto edge : unaffected) {
+                if (const auto required = sideInputRequirement(kind, edge)) {
+                    requirements_.push_back(*required);
+                }
+            }
         }
     }
     requirements_.push_back(*excite);
     ++profile_.computations;
-    if (reconvergent) {
+    if (!reconvergent) {
+        ++profile_.projectionSkipped;
+    } else {
         const auto began = std::chrono::steady_clock::now();
         const bool consistent = appendProjection();
         profile_.projectionSeconds +=

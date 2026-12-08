@@ -199,9 +199,8 @@ void NativeRewrite::add(const Alternative& alternative, bool absorbIntoDominator
         const bool isSa1 = candidate.attachment.dominatorStuckAt == analysis::StuckAt::One;
         if (!index_.circuit_.nodes().at(dom).isLogic()) throw std::invalid_argument("invalid attachment gate");
         if constexpr (std::is_same_v<std::decay_t<decltype(candidate)>, WireAlternative>) {
-            // Direct removal marker: AND(dom, 1) == dom (sa0) or OR(dom, 0) == dom (sa1) is a 0-gate noop.
-            if (!isSa1 && candidate.source == Literal(1)) return;
-            if (isSa1 && candidate.source == Literal(0)) return;
+            // Direct removal marker: AND(dom, 1) == dom (sa0) and OR(dom, ~1) == OR(dom, 0) == dom (sa1).
+            if (candidate.source == Literal(1)) return;
         }
         const auto domGate = gate(dom);
         constexpr std::size_t kMaxAbsorbedArity = 8;
@@ -216,7 +215,8 @@ void NativeRewrite::add(const Alternative& alternative, bool absorbIntoDominator
         // Under sa0: dom_new = AND(dom, condition) where condition = source (wire) or NAND(operands) (gate).
         // Under sa1: dom_new = OR(dom, ~condition) = NAND(a, b, condition) when dom is NAND(a, b).
         const bool needNegCondition =
-            isSa1 && !(absorb && (domGate.kind == GateKind::Nand || domGate.kind == GateKind::Not));
+            (isSa1 && !(absorb && (domGate.kind == GateKind::Nand || domGate.kind == GateKind::Not))) ||
+            (!isSa1 && absorb && (domGate.kind == GateKind::Nor || domGate.kind == GateKind::Not));
         Literal condition;
         if constexpr (std::is_same_v<std::decay_t<decltype(candidate)>, WireAlternative>) {
             condition = candidate.source;
@@ -233,11 +233,20 @@ void NativeRewrite::add(const Alternative& alternative, bool absorbIntoDominator
             } else if (needNegCondition) {
                 // Directly emit AND(operands) == ~condition to avoid NAND + NOT inversion.
                 const auto trigger = append(GateKind::And, std::move(operands));
-                if (absorb && domGate.kind == GateKind::Or) {
+                if (!isSa1 && absorb && domGate.kind == GateKind::Nor) {
                     auto next = domGate;
                     next.inputs.push_back(trigger);
                     update(dom, std::move(next));
-                } else if (absorb && domGate.kind == GateKind::Buf) {
+                } else if (!isSa1 && absorb && domGate.kind == GateKind::Not) {
+                    auto next = domGate;
+                    next.kind = GateKind::Nor;
+                    next.inputs.push_back(trigger);
+                    update(dom, std::move(next));
+                } else if (isSa1 && absorb && domGate.kind == GateKind::Or) {
+                    auto next = domGate;
+                    next.inputs.push_back(trigger);
+                    update(dom, std::move(next));
+                } else if (isSa1 && absorb && domGate.kind == GateKind::Buf) {
                     auto next = domGate;
                     next.kind = GateKind::Or;
                     next.inputs.push_back(trigger);
@@ -343,15 +352,60 @@ void NativeRewrite::fold(NodeId id) {
                 break;
             }
         }
+        if (!replacement && inputs.size() >= 2) {
+            if (!parity) {
+                std::vector<Literal> unique;
+                unique.reserve(inputs.size());
+                for (const auto edge : inputs) {
+                    bool seenSame = false;
+                    bool seenComp = false;
+                    for (const auto prev : unique) {
+                        if (prev == edge) {
+                            seenSame = true;
+                            break;
+                        }
+                        if (prev == ~edge) {
+                            seenComp = true;
+                            break;
+                        }
+                    }
+                    if (seenComp) {
+                        const auto base = Literal(static_cast<unsigned>(!isAnd));
+                        replacement = negative ? ~base : base;
+                        break;
+                    }
+                    if (!seenSame) unique.push_back(edge);
+                }
+                if (!replacement) inputs = std::move(unique);
+            } else {
+                std::vector<Literal> reduced;
+                reduced.reserve(inputs.size());
+                for (const auto edge : inputs) {
+                    bool cancelled = false;
+                    for (std::size_t idx = 0; idx < reduced.size(); ++idx) {
+                        if (reduced[idx] == edge) {
+                            reduced.erase(reduced.begin() + static_cast<std::ptrdiff_t>(idx));
+                            cancelled = true;
+                            break;
+                        }
+                        if (reduced[idx] == ~edge) {
+                            reduced.erase(reduced.begin() + static_cast<std::ptrdiff_t>(idx));
+                            invert ^= true;
+                            cancelled = true;
+                            break;
+                        }
+                    }
+                    if (!cancelled) reduced.push_back(edge);
+                }
+                inputs = std::move(reduced);
+            }
+        }
         if (!replacement) {
             if (inputs.empty()) {
                 replacement = Literal(static_cast<std::uint32_t>(isAnd != invert));
             } else if (inputs.size() == 1) {
                 replacement = invert ? ~inputs.front() : inputs.front();
-            } else if (inputs.size() == 2 && !parity && (inputs[0] == inputs[1] || inputs[0] == ~inputs[1])) {
-                const auto result = inputs[0] == inputs[1] ? inputs[0] : Literal(static_cast<unsigned>(!isAnd));
-                replacement = negative ? ~result : result;
-            } else if (inputs.size() != value.inputs.size()) {
+            } else if (inputs.size() != value.inputs.size() || (parity && invert != negative)) {
                 if (parity) value.kind = invert ? GateKind::Xnor : GateKind::Xor;
                 value.inputs = std::move(inputs);
                 update(id, std::move(value));

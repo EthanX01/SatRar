@@ -19,6 +19,11 @@ struct FaultProfile {
     std::size_t projections = 0;
     std::size_t projectionCacheHits = 0;
     std::size_t computations = 0;
+    std::size_t singleAffectedNary = 0;
+    std::size_t singleAffectedUnary = 0;
+    std::size_t multiAffectedGates = 0;
+    std::size_t multiAffectedXor = 0;
+    std::size_t projectionSkipped = 0;
 };
 
 struct ExactAnswer {

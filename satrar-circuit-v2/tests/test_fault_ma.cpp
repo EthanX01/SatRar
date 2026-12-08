@@ -230,6 +230,80 @@ int main() {
     }
     CHECK(changed.profile().projections == 1 && changed.profile().projectionCacheHits == 1);
 
+    // Stage 7B: Exact MA soundness for unary, n-ary single-affected, 3-input reconvergent, and multi-affected XOR.
+    const auto findByName = [](const aig::Circuit& c, const std::string& name) {
+        for (aig::NodeId id = 0; id < c.nodes().size(); ++id) {
+            if (c.nodes()[id].symbol == name) return id;
+        }
+        return aig::kInvalidNodeId;
+    };
+    const auto verifyAllMAsSound = [&](analysis::FaultContext& ctx, const analysis::MandatoryAssignments& mas) {
+        solver::Budget exactBudget;
+        exactBudget.decisionLimit = 2000;
+        for (const auto& item : mas.items()) {
+            const auto check = ctx.checkMandatory(item.lit, exactBudget, true);
+            if (!check.mandatory) return false;
+        }
+        return true;
+    };
+    {
+        // Unary (NOT/BUF) + 4-input single-affected AND/NAND: zero projections, all 3 side inputs mandatory.
+        const auto c = aig::BenchParser::parse(
+            "INPUT(a)\nINPUT(b)\nINPUT(c)\nINPUT(d)\nOUTPUT(y)\n"
+            "g0 = NOT(a)\n"
+            "g1 = BUF(g0)\n"
+            "y = NAND(g1, b, c, d)\n");
+        analysis::FaultContext fc(c.clone());
+        const auto g0 = findByName(c, "g0");
+        fc.setPinFault({{g0, 0}, analysis::StuckAt::Zero});
+        const auto mas = fc.computeMandatoryAssignments();
+        CHECK(fc.status() == analysis::FaultStatus::Consistent);
+        CHECK(fc.profile().projections == 0);
+        CHECK(fc.profile().projectionSkipped == 1);
+        CHECK(fc.profile().singleAffectedUnary >= 2);
+        CHECK(fc.profile().singleAffectedNary == 1);
+        CHECK(mas.valueOf(Literal::fromVariable(c.nodes()[findByName(c, "b")].aagVar)) == true);
+        CHECK(mas.valueOf(Literal::fromVariable(c.nodes()[findByName(c, "c")].aagVar)) == true);
+        CHECK(mas.valueOf(Literal::fromVariable(c.nodes()[findByName(c, "d")].aagVar)) == true);
+        CHECK(verifyAllMAsSound(fc, mas));
+    }
+    {
+        // 3-input reconvergent AND(p, q, e) where p and q both depend on d (changedCount==2, unaffected.size()==1):
+        // must BOTH trigger reconvergent projection AND require e=1.
+        const auto c = aig::BenchParser::parse(
+            "INPUT(a)\nINPUT(b)\nINPUT(c)\nINPUT(e)\nOUTPUT(y)\n"
+            "d = AND(a, b)\n"
+            "p = OR(d, c)\n"
+            "q = NAND(d, c)\n"
+            "y = AND(p, q, e)\n");
+        analysis::FaultContext fc(c.clone());
+        const auto dNode = findByName(c, "d");
+        fc.setDominatorOutputFault({dNode, analysis::StuckAt::Zero});
+        const auto mas = fc.computeMandatoryAssignments();
+        CHECK(fc.status() == analysis::FaultStatus::NeedsExactTest);
+        CHECK(fc.profile().projections == 1);
+        CHECK(fc.profile().multiAffectedGates >= 1);
+        CHECK(mas.valueOf(Literal::fromVariable(c.nodes()[findByName(c, "e")].aagVar)) == true);
+        CHECK(verifyAllMAsSound(fc, mas));
+    }
+    {
+        // Multi-affected XOR fault cancellation: d fans out to p = NOT(d) and q = BUF(d), y = XOR(p, q) == 1.
+        // Fault on d cancels at y, so must mark multiAffectedXor and detect Conflict via projection.
+        const auto c = aig::BenchParser::parse(
+            "INPUT(a)\nINPUT(b)\nOUTPUT(y)\n"
+            "d = AND(a, b)\n"
+            "p = NOT(d)\n"
+            "q = BUF(d)\n"
+            "y = XOR(p, q)\n");
+        analysis::FaultContext fc(c.clone());
+        const auto dNode = findByName(c, "d");
+        fc.setDominatorOutputFault({dNode, analysis::StuckAt::Zero});
+        (void)fc.computeMandatoryAssignments();
+        CHECK(fc.status() == analysis::FaultStatus::Conflict);
+        CHECK(fc.profile().multiAffectedXor == 1);
+        CHECK(fc.profile().projections == 1);
+    }
+
     std::fprintf(stderr, "test_fault_ma: ok\n");
     return 0;
 }
