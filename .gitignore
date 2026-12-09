@@ -21,6 +21,9 @@ satrar-circuit-v2/results/b17_optimized.bench.rounds.tsv
 !satrar-circuit-v2/results/stage5_b17_1h_macos_20261207/w1_adaptive_zero_s3.bench
 !satrar-circuit-v2/results/stage5_opt2_b17_1h_multipass_macos_20261207/w1_adaptive_zero_s3.bench
 !satrar-circuit-v2/results/stage5_neg_m1_b17_20m_macos_20261207/neg_m1_s2.bench
+!satrar-circuit-v2/results/stage7_b17_2h_macos_20261208/stage6_p012_bt_s3.bench
+!satrar-circuit-v2/results/stage7_b18_2h_macos_20261208/stage6_p012_bt_s1.bench
+!satrar-circuit-v2/results/stage7_b19_2h_macos_20261208/stage6_p012_bt_s1.bench
 **/.DS_Store
 **/__pycache__/
 ~$*
