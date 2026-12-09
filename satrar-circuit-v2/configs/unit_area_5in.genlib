@@ -1,0 +1,27 @@
+# Unit-area native BENCH library (area = 1 per combinational logic gate).
+# Fan-in capped to original ITC99 b17 maxima: AND/NAND/NOR <= 5, OR <= 4, NOT = 1.
+# ZERO/ONE/BUF are included for clean ABC supergate mapping; BUF/constants are collapsed during BLIF->BENCH export.
+
+GATE ZERO 0 Y=CONST0;
+GATE ONE  0 Y=CONST1;
+GATE BUF  1 Y=A;             PIN * NONINV 1 999 1.0 0.0 1.0 0.0
+GATE NOT  1 Y=!A;            PIN * INV    1 999 1.0 0.0 1.0 0.0
+
+GATE AND2 1 Y=A*B;           PIN * NONINV 1 999 1.0 0.0 1.0 0.0
+GATE AND3 1 Y=A*B*C;         PIN * NONINV 1 999 1.0 0.0 1.0 0.0
+GATE AND4 1 Y=A*B*C*D;       PIN * NONINV 1 999 1.0 0.0 1.0 0.0
+GATE AND5 1 Y=A*B*C*D*E;     PIN * NONINV 1 999 1.0 0.0 1.0 0.0
+
+GATE NAND2 1 Y=!(A*B);       PIN * INV    1 999 1.0 0.0 1.0 0.0
+GATE NAND3 1 Y=!(A*B*C);     PIN * INV    1 999 1.0 0.0 1.0 0.0
+GATE NAND4 1 Y=!(A*B*C*D);   PIN * INV    1 999 1.0 0.0 1.0 0.0
+GATE NAND5 1 Y=!(A*B*C*D*E); PIN * INV    1 999 1.0 0.0 1.0 0.0
+
+GATE OR2 1 Y=A+B;            PIN * NONINV 1 999 1.0 0.0 1.0 0.0
+GATE OR3 1 Y=A+B+C;          PIN * NONINV 1 999 1.0 0.0 1.0 0.0
+GATE OR4 1 Y=A+B+C+D;        PIN * NONINV 1 999 1.0 0.0 1.0 0.0
+
+GATE NOR2 1 Y=!(A+B);        PIN * INV    1 999 1.0 0.0 1.0 0.0
+GATE NOR3 1 Y=!(A+B+C);      PIN * INV    1 999 1.0 0.0 1.0 0.0
+GATE NOR4 1 Y=!(A+B+C+D);    PIN * INV    1 999 1.0 0.0 1.0 0.0
+GATE NOR5 1 Y=!(A+B+C+D+E);  PIN * INV    1 999 1.0 0.0 1.0 0.0

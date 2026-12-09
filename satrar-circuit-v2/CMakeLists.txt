@@ -57,6 +57,7 @@ add_library(satrar_v2_rar STATIC
     src/analysis/GraphAnalysis.cpp
     src/analysis/MandatoryAssignments.cpp
     src/analysis/FaultContext.cpp
+    src/analysis/CircuitSim.cpp
     src/rar/SatRarEngine.cpp
     src/rar/Rewriter.cpp
 )
@@ -97,8 +98,10 @@ add_library(satrar_v2_verify STATIC
     src/rar/ExportAag.cpp
     src/rar/Optimizer.cpp
     src/rar/NativeRewrite.cpp
+    src/rar/AigRewrite.cpp
 )
-target_link_libraries(satrar_v2_verify PUBLIC satrar_v2_aig satrar_v2_rar)
+find_package(Threads REQUIRED)
+target_link_libraries(satrar_v2_verify PUBLIC satrar_v2_aig satrar_v2_rar Threads::Threads)
 if(WIN32)
     set(SATRAR_DEFAULT_ABC_EXECUTABLE "${CMAKE_CURRENT_SOURCE_DIR}/../satrar-cpp/tools/abc/bin/yosys-abc.exe")
 else()
@@ -140,6 +143,7 @@ satrar_v2_test(test_fault_ma tests/test_fault_ma.cpp satrar_v2_rar)
 satrar_v2_test(test_rar_anchors tests/test_rar_anchors.cpp satrar_v2_rar)
 satrar_v2_test(test_exact tests/test_exact.cpp satrar_v2_rar)
 satrar_v2_test(test_aag_roundtrip tests/test_aag_roundtrip.cpp satrar_v2_aig)
+satrar_v2_test(test_aig_rewrite tests/test_aig_rewrite.cpp satrar_v2_verify)
 satrar_v2_test(test_cec tests/test_cec.cpp satrar_v2_verify)
 satrar_v2_test(test_bench_optimize tests/test_bench_optimize.cpp satrar_v2_verify)
 satrar_v2_test(test_bench_circuits tests/test_bench_circuits.cpp satrar_v2_verify)

@@ -6,10 +6,31 @@
 #include "satrar/solver/GateNet.hpp"
 #include "satrar/solver/SolverSession.hpp"
 
+#include <memory>
 #include <unordered_map>
 #include <variant>
 
 namespace satrar::analysis {
+
+/// Immutable per-revision structures shared lock-free across worker FaultContexts.
+struct FaultContextShared {
+    aig::Circuit circuit;
+    GraphAnalysis graph;
+    solver::GateNet net;
+    std::vector<aig::NodeId> topo;
+    std::vector<std::size_t> rank;
+    std::uint32_t maxVar = 0;
+
+    explicit FaultContextShared(aig::Circuit c)
+        : circuit(std::move(c)), graph(circuit), net(circuit), topo(circuit.topologicalOrder()),
+          rank(circuit.nodes().size(), 0) {
+        for (std::size_t i = 0; i < topo.size(); ++i) {
+            rank[topo[i]] = i;
+            maxVar = std::max(maxVar, circuit.nodes()[topo[i]].aagVar);
+        }
+        graph.precomputePostdominators(topo);
+    }
+};
 
 enum class FaultStatus { Consistent, Conflict, NeedsExactTest, NoFault };
 
@@ -39,12 +60,14 @@ struct ExactAnswer {
 class FaultContext {
 public:
     explicit FaultContext(aig::Circuit circuit, bool cacheDominatorProjections = false);
+    explicit FaultContext(std::shared_ptr<const FaultContextShared> shared, bool cacheDominatorProjections = false);
 
     void resetSolver();
     void setPinFault(PinFault fault);
     void setDominatorOutputFault(DominatorOutputFault fault);
     void clearFault();
 
+    [[nodiscard]] const std::shared_ptr<const FaultContextShared>& shared() const noexcept { return shared_; }
     [[nodiscard]] const aig::Circuit& circuit() const noexcept { return circuit_; }
     [[nodiscard]] const GraphAnalysis& graph() const noexcept { return graph_; }
     [[nodiscard]] const solver::GateNet& net() const noexcept { return net_; }
@@ -79,9 +102,10 @@ private:
         bool observable = false;
     };
 
-    aig::Circuit circuit_;
-    GraphAnalysis graph_;
-    solver::GateNet net_;
+    std::shared_ptr<const FaultContextShared> shared_;
+    const aig::Circuit& circuit_;
+    const GraphAnalysis& graph_;
+    const solver::GateNet& net_;
     solver::SolverSession session_;
     std::variant<std::monostate, PinFault, DominatorOutputFault> fault_;
     std::vector<aig::Literal> requirements_;
@@ -91,9 +115,6 @@ private:
     // This context owns one circuit revision. Cache only projection literals and conflicts.
     std::unordered_map<std::uint64_t, Projection> dominatorProjections_;
     std::size_t projectionCacheSize_ = 0;
-    mutable std::vector<aig::NodeId> topo_;
-    mutable std::vector<std::size_t> rank_;
-    mutable std::uint32_t maxVar_ = 0;
     mutable std::vector<std::uint32_t> affectedStamp_;
     mutable std::uint32_t affectedGen_ = 0;
     mutable std::vector<std::uint32_t> seenStamp_;

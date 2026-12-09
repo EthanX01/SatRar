@@ -416,6 +416,13 @@ std::vector<Alternative> SatRarEngine::run() {
         };
 
         const unsigned maxDepth = gateMode ? std::max(1u, options_.maxDecisionDepth) : 1;
+        const bool useSimFilter = !gateMode && depth == 0 && options_.sim != nullptr && !options_.sim->empty();
+        analysis::CircuitSim::Mask domSimMask{};
+        bool hasDomSimMask = false;
+        if (useSimFilter) {
+            domSimMask = options_.sim->conjunctionMask(context_.requirements());
+            hasDomSimMask = analysis::CircuitSim::any(domSimMask);
+        }
         struct Root {
             std::size_t position;
             std::size_t signals;
@@ -451,6 +458,10 @@ std::vector<Alternative> SatRarEngine::run() {
                         emit(roots, {}, conflictEvidence(roots.size()));
                     }
                     trial.pop_back();
+                    continue;
+                }
+                if (hasDomSimMask && trial.empty() && options_.sim->intersects(domSimMask, lit)) {
+                    ++statistics_.simFiltered;
                     continue;
                 }
                 if (!consumeTrial(options_, statistics_, "trial")) {

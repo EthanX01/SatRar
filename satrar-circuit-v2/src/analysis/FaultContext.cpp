@@ -42,8 +42,11 @@ aig::Literal makeGate(aig::Circuit& circuit, std::uint32_t& next, aig::GateKind 
 }  // namespace
 
 FaultContext::FaultContext(aig::Circuit circuit, bool cacheDominatorProjections)
-    : circuit_(std::move(circuit)), graph_(circuit_), net_(circuit_), session_(net_),
-      cacheDominatorProjections_(cacheDominatorProjections),
+    : FaultContext(std::make_shared<FaultContextShared>(std::move(circuit)), cacheDominatorProjections) {}
+
+FaultContext::FaultContext(std::shared_ptr<const FaultContextShared> shared, bool cacheDominatorProjections)
+    : shared_(std::move(shared)), circuit_(shared_->circuit), graph_(shared_->graph), net_(shared_->net),
+      session_(net_), cacheDominatorProjections_(cacheDominatorProjections),
       affectedStamp_(circuit_.nodes().size(), 0u),
       seenStamp_(circuit_.nodes().size(), 0u),
       targetConeStamp_(circuit_.nodes().size(), 0u),
@@ -147,14 +150,9 @@ FaultContext::Miter FaultContext::buildMiter(bool projectionOnly) const {
     if (outputs.empty()) {
         return miter;
     }
-    if (topo_.empty()) {
-        topo_ = circuit_.topologicalOrder();
-        rank_.resize(circuit_.nodes().size());
-        for (std::size_t i = 0; i < topo_.size(); ++i) {
-            rank_[topo_[i]] = i;
-            maxVar_ = std::max(maxVar_, circuit_.nodes()[topo_[i]].aagVar);
-        }
-    }
+    const auto& topo = shared_->topo;
+    const auto& rank = shared_->rank;
+    const auto maxVar = shared_->maxVar;
 
     miter.circuit.addConstantNode(false);
     miter.circuit.addConstantNode(true);
@@ -191,12 +189,12 @@ FaultContext::Miter FaultContext::buildMiter(bool projectionOnly) const {
                 }
             }
         }
-        std::sort(relevant.begin(), relevant.end(), [&](auto a, auto b) { return rank_[a] < rank_[b]; });
-        std::sort(relevantPis.begin(), relevantPis.end(), [&](auto a, auto b) { return rank_[a] < rank_[b]; });
+        std::sort(relevant.begin(), relevant.end(), [&](auto a, auto b) { return rank[a] < rank[b]; });
+        std::sort(relevantPis.begin(), relevantPis.end(), [&](auto a, auto b) { return rank[a] < rank[b]; });
     }
 
     const auto& piList = projectionOnly ? relevantPis : circuit_.primaryInputIds();
-    miter.goodPairs.reserve(piList.size() + (projectionOnly ? relevant.size() : topo_.size()));
+    miter.goodPairs.reserve(piList.size() + (projectionOnly ? relevant.size() : topo.size()));
     for (const auto id : piList) {
         const auto& node = circuit_.nodes()[id];
         miter.circuit.addPrimaryInput(node.aagVar, node.symbol);
@@ -220,10 +218,10 @@ FaultContext::Miter FaultContext::buildMiter(bool projectionOnly) const {
         const auto base = faulty ? badByNode_[id] : goodByNode_[id];
         return edge.inverted() ? ~base : base;
     };
-    auto next = maxVar_;
+    auto next = maxVar;
     std::vector<aig::Literal> goodInputs;
     std::vector<aig::Literal> badInputs;
-    for (const auto id : projectionOnly ? relevant : topo_) {
+    for (const auto id : projectionOnly ? relevant : topo) {
         if (!circuit_.nodes()[id].isLogic()) {
             continue;
         }

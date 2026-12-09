@@ -49,6 +49,30 @@ struct BenchBoundary {
     std::vector<BenchFlipFlop> flipFlops;
 };
 
+/// AIGER 1.9 latch initialization state: 0 (false), 1 (true), or Undefined (lit == Q, i.e., uninitialized).
+enum class AigerLatchInit : std::uint8_t {
+    Zero = 0,
+    One = 1,
+    Undefined = 2,
+};
+
+struct AigerLatch {
+    std::uint32_t qVar = 0;
+    std::size_t qPiIndex = 0;
+    std::size_t dPoIndex = 0;
+    AigerLatchInit init = AigerLatchInit::Zero;
+    std::optional<std::string> symbol;
+};
+
+/// Sequential AIGER boundary: true PIs come first in primaryInputIds_ followed by L latch Q pseudo-PIs;
+/// true POs come first in primaryOutputs_ followed by L latch D next-state pseudo-POs.
+struct AigerBoundary {
+    bool active = false;
+    std::size_t numPrimaryInputs = 0;
+    std::size_t numPrimaryOutputs = 0;
+    std::vector<AigerLatch> latches;
+};
+
 class Circuit {
 public:
     Circuit() = default;
@@ -63,6 +87,7 @@ public:
     [[nodiscard]] const std::vector<WireRef>& fanoutWires(NodeId id) const;
     [[nodiscard]] std::optional<std::string> comment() const noexcept { return comment_; }
     [[nodiscard]] const BenchBoundary& benchBoundary() const noexcept { return boundary_; }
+    [[nodiscard]] const AigerBoundary& aigerBoundary() const noexcept { return aigerBoundary_; }
 
     NodeId constFalseId() const noexcept { return constFalseId_; }
     NodeId constTrueId() const noexcept { return constTrueId_; }
@@ -101,6 +126,7 @@ public:
     void setFlipFlopCount(std::size_t count) noexcept { flipFlops_ = count; }
     void setNodeSymbol(NodeId id, std::string symbol);
     void setBenchBoundary(BenchBoundary boundary);
+    void setAigerBoundary(AigerBoundary boundary);
     /// Copy port order and any surviving net names after a rewrite.
     void copyInterfaceFrom(const Circuit& source);
     /// Resolve forward references after building a circuit in batches.
@@ -120,6 +146,7 @@ private:
     std::optional<std::string> comment_;
     std::size_t flipFlops_ = 0;
     BenchBoundary boundary_;
+    AigerBoundary aigerBoundary_;
 
     static constexpr std::uint32_t kDenseVarLimit = 1u << 21;
     [[nodiscard]] bool hasAigVar(std::uint32_t aigVar) const noexcept;

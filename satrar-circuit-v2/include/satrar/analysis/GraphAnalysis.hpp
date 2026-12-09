@@ -13,6 +13,9 @@ class GraphAnalysis {
 public:
     explicit GraphAnalysis(const aig::Circuit& circuit);
 
+    /// Eagerly build the postdominator table once so concurrent read-only queries are lock-free.
+    void precomputePostdominators(const std::vector<aig::NodeId>& topo) const;
+
     [[nodiscard]] std::unordered_set<aig::NodeId> faninCone(aig::NodeId start) const;
     [[nodiscard]] std::unordered_set<aig::NodeId> fanoutCone(aig::NodeId start) const;
     [[nodiscard]] std::vector<aig::NodeId> dominatorsForWire(aig::WireRef target) const;

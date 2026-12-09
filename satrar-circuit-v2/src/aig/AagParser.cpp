@@ -96,9 +96,6 @@ Circuit AagParser::parseString(const std::string& content, const std::string& di
             (void)numBad;
             hdr >> numInvariant >> numJustice >> numFair;
         }
-        if (numLatches > 0) {
-            throwParse(diagnosticName, lines[0].number, "latches not supported in combinational-only parser");
-        }
         if (numBad > 0 || numInvariant > 0 || numJustice > 0 || numFair > 0) {
             throwParse(diagnosticName, lines[0].number,
                        "non-zero AIGER property fields are not supported in v1");
@@ -107,12 +104,12 @@ Circuit AagParser::parseString(const std::string& content, const std::string& di
     }
 
     std::size_t cursor = 1;
-    auto takeNumberLine = [&](const char* section) -> Literal {
+    auto nextStructuralLine = [&](const char* section) -> const RawLine& {
         while (cursor < lines.size()) {
             const RawLine& row = lines[cursor];
             if (isStructuralNumberLine(row.text)) {
                 ++cursor;
-                return parseLiteralToken(row.text, diagnosticName, row.number);
+                return row;
             }
             if (row.text.empty() || row.text[0] == 'c') {
                 ++cursor;
@@ -121,6 +118,13 @@ Circuit AagParser::parseString(const std::string& content, const std::string& di
             break;
         }
         throwParse(diagnosticName, lines.back().number, std::string("missing ") + section);
+    };
+    auto takeNumberLine = [&](const char* section) -> Literal {
+        const RawLine& row = nextStructuralLine(section);
+        std::istringstream iss(row.text);
+        std::string tok;
+        iss >> tok;
+        return parseLiteralToken(tok, diagnosticName, row.number);
     };
 
     std::vector<Literal> inputs;
@@ -132,6 +136,45 @@ Circuit AagParser::parseString(const std::string& content, const std::string& di
             throwParse(diagnosticName, errLine, "PI literal must be positive and nonconstant");
         }
         inputs.push_back(lit);
+    }
+
+    struct PendingLatch {
+        Literal qLit;
+        Literal nextLit;
+        AigerLatchInit init = AigerLatchInit::Zero;
+    };
+    std::vector<PendingLatch> latches;
+    latches.reserve(numLatches);
+    for (std::uint32_t i = 0; i < numLatches; ++i) {
+        const RawLine& row = nextStructuralLine("latch");
+        std::istringstream iss(row.text);
+        std::string qTok, dTok, initTok, extraTok;
+        iss >> qTok >> dTok;
+        if (!iss || qTok.empty() || dTok.empty()) {
+            throwParse(diagnosticName, row.number, "malformed latch line");
+        }
+        const Literal qLit = parseLiteralToken(qTok, diagnosticName, row.number);
+        if (qLit.isConstant() || qLit.inverted()) {
+            throwParse(diagnosticName, row.number, "latch literal must be a positive even literal");
+        }
+        const Literal nextLit = parseLiteralToken(dTok, diagnosticName, row.number);
+        AigerLatchInit init = AigerLatchInit::Zero;
+        if (iss >> initTok) {
+            if (iss >> extraTok) {
+                throwParse(diagnosticName, row.number, "unexpected trailing token in latch line");
+            }
+            const Literal initLit = parseLiteralToken(initTok, diagnosticName, row.number);
+            if (initLit.raw() == 0u) {
+                init = AigerLatchInit::Zero;
+            } else if (initLit.raw() == 1u) {
+                init = AigerLatchInit::One;
+            } else if (initLit.raw() == qLit.raw()) {
+                init = AigerLatchInit::Undefined;
+            } else {
+                throwParse(diagnosticName, row.number, "invalid latch init literal");
+            }
+        }
+        latches.push_back({qLit, nextLit, init});
     }
 
     std::vector<Literal> outputs;
@@ -177,15 +220,35 @@ Circuit AagParser::parseString(const std::string& content, const std::string& di
     }
 
     Circuit circuit;
+    circuit.reserveNodes(2u + inputs.size() + latches.size() + pending.size());
     circuit.addConstantNode(false);
     circuit.addConstantNode(true);
+    std::unordered_map<std::uint32_t, bool> defined;
+    defined.reserve(inputs.size() + latches.size());
     for (const Literal lit : inputs) {
+        if (!defined.emplace(lit.variable(), true).second) {
+            throwParse(diagnosticName, 0, "duplicate PI variable");
+        }
         circuit.addPrimaryInput(lit.variable());
     }
-
-    std::unordered_map<std::uint32_t, bool> defined;
-    for (const Literal lit : inputs) {
-        defined[lit.variable()] = true;
+    AigerBoundary boundary;
+    boundary.active = true;
+    boundary.numPrimaryInputs = inputs.size();
+    boundary.numPrimaryOutputs = outputs.size();
+    boundary.latches.reserve(latches.size());
+    for (std::size_t i = 0; i < latches.size(); ++i) {
+        const auto qVar = latches[i].qLit.variable();
+        if (!defined.emplace(qVar, true).second) {
+            throwParse(diagnosticName, 0, "duplicate latch variable");
+        }
+        circuit.addPrimaryInput(qVar);
+        boundary.latches.push_back(AigerLatch{
+            qVar,
+            inputs.size() + i,
+            outputs.size() + i,
+            latches[i].init,
+            std::nullopt,
+        });
     }
 
     std::unordered_map<std::uint32_t, std::size_t> gates;
@@ -234,6 +297,9 @@ Circuit AagParser::parseString(const std::string& content, const std::string& di
     for (const Literal lit : outputs) {
         circuit.addPrimaryOutput(lit);
     }
+    for (const auto& latch : latches) {
+        circuit.addPrimaryOutput(latch.nextLit);
+    }
 
     bool inComment = false;
     std::string comment;
@@ -259,16 +325,20 @@ Circuit AagParser::parseString(const std::string& content, const std::string& di
             }
             continue;
         }
-        if (row.text[0] == 'i' || row.text[0] == 'o') {
+        if (row.text[0] == 'i' || row.text[0] == 'o' || row.text[0] == 'l') {
             const auto split = row.text.find(' ');
             if (split == std::string::npos || split <= 1 || split + 1 == row.text.size()) {
                 throwParse(diagnosticName, row.number, "invalid port symbol");
             }
             const auto index = parseLiteralToken(row.text.substr(1, split - 1), diagnosticName, row.number).raw();
+            const std::string sym = row.text.substr(split + 1);
             if (row.text[0] == 'i' && index < numInputs) {
-                circuit.setInputSymbol(index, row.text.substr(split + 1));
+                circuit.setInputSymbol(index, sym);
+            } else if (row.text[0] == 'l' && index < numLatches) {
+                boundary.latches[index].symbol = sym;
+                circuit.setInputSymbol(numInputs + index, sym);
             } else if (row.text[0] == 'o' && index < numOutputs) {
-                circuit.setOutputSymbol(index, row.text.substr(split + 1));
+                circuit.setOutputSymbol(index, sym);
             } else {
                 throwParse(diagnosticName, row.number, "port symbol index out of range");
             }
@@ -282,6 +352,7 @@ Circuit AagParser::parseString(const std::string& content, const std::string& di
     if (!comment.empty()) {
         circuit.setComment(comment);
     }
+    circuit.setAigerBoundary(std::move(boundary));
 
     circuit.validate();
     return circuit;

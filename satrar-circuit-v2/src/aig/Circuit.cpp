@@ -257,8 +257,16 @@ void Circuit::setBenchBoundary(BenchBoundary boundary) {
     boundary_ = std::move(boundary);
 }
 
+void Circuit::setAigerBoundary(AigerBoundary boundary) {
+    if (boundary.active) {
+        flipFlops_ = boundary.latches.size();
+    }
+    aigerBoundary_ = std::move(boundary);
+}
+
 void Circuit::copyInterfaceFrom(const Circuit& source) {
     boundary_ = source.boundary_;
+    aigerBoundary_ = source.aigerBoundary_;
     flipFlops_ = source.flipFlops_;
     for (Node& node : nodes_) {
         if (node.aagVar == 0 || node.symbol) continue;
@@ -529,6 +537,7 @@ Circuit Circuit::clone() const {
     c.comment_ = comment_;
     c.flipFlops_ = flipFlops_;
     c.boundary_ = boundary_;
+    c.aigerBoundary_ = aigerBoundary_;
     return c;
 }
 
@@ -643,6 +652,13 @@ Circuit Circuit::strashToAig() const {
     }
     if (comment_) {
         result.setComment(*comment_);
+    }
+    if (aigerBoundary_.active) {
+        result.setAigerBoundary(aigerBoundary_);
+    } else if (!boundary_.inputs.empty() || !boundary_.outputs.empty() || !boundary_.flipFlops.empty()) {
+        result.setBenchBoundary(boundary_);
+    } else {
+        result.setFlipFlopCount(flipFlops_);
     }
     result.validate();
     return result;

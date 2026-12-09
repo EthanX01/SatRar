@@ -13,7 +13,9 @@ struct OptimizeOptions {
     enum class Alternatives { Wire, Gate, Both };
     enum class Policy { Greedy, Lookahead2 };
     enum class GateSearch { Full, Tiered, ShallowOnly };
+    enum class Format { Auto, Bench, Aag };
 
+    Format format = Format::Auto;
     Alternatives alternatives = Alternatives::Wire;
     Policy policy = Policy::Greedy;
     GateSearch gateSearch = GateSearch::Full;
@@ -71,6 +73,12 @@ struct OptimizeOptions {
     bool multiPass = false;
     /// Skip writing verbose per-candidate .candidates.tsv and .tiers.tsv logs (keeps .rounds.tsv, .lookahead.tsv, and checkpoints).
     bool compactLogs = false;
+    /// Worker threads for parallel pin-batch evaluation (0 = auto up to 8 cores, 1 = single-threaded).
+    std::size_t threads = 1;
+    /// Enable combinational 512-bit bit-parallel simulation pre-filter for sound 1-literal wire pruning.
+    bool enableSimFilter = true;
+    /// Only reserve a zero-gain first-step move for hop-2 lookahead when it unlocks a single-use gate / MFFC >= 2.
+    bool filterLowYieldZeroLookahead = false;
     std::uint32_t seed = 1;
     std::size_t maxAlternatives = 4;
     std::size_t maxTrials = 2000;

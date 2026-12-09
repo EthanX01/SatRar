@@ -46,47 +46,57 @@ std::vector<aig::NodeId> GraphAnalysis::dominatorsForWire(aig::WireRef target) c
                : std::vector<aig::NodeId>{};
 }
 
+void GraphAnalysis::precomputePostdominators(const std::vector<aig::NodeId>& order) const {
+    if (!postdomParents_.empty()) {
+        return;
+    }
+    const auto sink = circuit_.nodes().size();
+    std::vector<std::size_t> rank(sink + 1), parent(sink + 1, sink + 1);
+    std::vector<bool> directOutput(sink);
+    parent[sink] = sink;
+    rank[sink] = order.size();
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        rank[order[i]] = i;
+    }
+    for (const auto output : circuit_.primaryOutputs()) {
+        const auto driver = resolveDriverNode(output);
+        if (driver < sink) {
+            directOutput[driver] = true;
+        }
+    }
+    // Intersect successor paths to the common PO sink in reverse topological order.
+    for (auto it = order.rbegin(); it != order.rend(); ++it) {
+        const auto node = *it;
+        auto common = directOutput[node] ? sink : sink + 1;
+        for (const auto wire : circuit_.fanoutWires(node)) {
+            auto successor = static_cast<std::size_t>(wire.destination);
+            if (parent[successor] > sink) {
+                continue;
+            }
+            if (common > sink) {
+                common = successor;
+                continue;
+            }
+            while (common != successor) {
+                if (rank[common] < rank[successor]) {
+                    common = parent[common];
+                } else {
+                    successor = parent[successor];
+                }
+            }
+        }
+        parent[node] = common;
+    }
+    postdomParents_ = std::move(parent);
+}
+
 std::vector<aig::NodeId> GraphAnalysis::outputPostdominators(aig::NodeId start) const {
     if (start >= circuit_.nodes().size()) {
         return {};
     }
     const auto sink = circuit_.nodes().size();
     if (postdomParents_.empty()) {
-        const auto order = circuit_.topologicalOrder();
-        std::vector<std::size_t> rank(sink + 1), parent(sink + 1, sink + 1);
-        std::vector<bool> directOutput(sink);
-        parent[sink] = sink;
-        rank[sink] = order.size();
-        for (std::size_t i = 0; i < order.size(); ++i) {
-            rank[order[i]] = i;
-        }
-        for (const auto output : circuit_.primaryOutputs()) {
-            directOutput.at(resolveDriverNode(output)) = true;
-        }
-        // Intersect successor paths to the common PO sink in reverse topological order.
-        for (auto it = order.rbegin(); it != order.rend(); ++it) {
-            const auto node = *it;
-            auto common = directOutput[node] ? sink : sink + 1;
-            for (const auto wire : circuit_.fanoutWires(node)) {
-                auto successor = static_cast<std::size_t>(wire.destination);
-                if (parent[successor] > sink) {
-                    continue;
-                }
-                if (common > sink) {
-                    common = successor;
-                    continue;
-                }
-                while (common != successor) {
-                    if (rank[common] < rank[successor]) {
-                        common = parent[common];
-                    } else {
-                        successor = parent[successor];
-                    }
-                }
-            }
-            parent[node] = common;
-        }
-        postdomParents_ = std::move(parent);
+        precomputePostdominators(circuit_.topologicalOrder());
     }
 
     std::vector<aig::NodeId> out;

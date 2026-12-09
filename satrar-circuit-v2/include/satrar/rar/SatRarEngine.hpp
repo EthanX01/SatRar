@@ -1,5 +1,6 @@
 #pragma once
 
+#include "satrar/analysis/CircuitSim.hpp"
 #include "satrar/analysis/FaultContext.hpp"
 #include "satrar/rar/Alternative.hpp"
 
@@ -51,6 +52,8 @@ struct SatRarOptions {
     std::function<void(const std::string&)> trace;
     std::function<bool()> cancelled;
     std::optional<TieredGateSearch> tieredGateSearch;
+    /// Optional read-only combinational bit-parallel simulator for sound 1-literal wire trial pruning.
+    const analysis::CircuitSim* sim = nullptr;
 };
 
 struct RedundancyEvent {
@@ -65,6 +68,7 @@ struct SatRarStatistics {
     std::size_t learnedUnits = 0;
     std::vector<std::vector<std::uint32_t>> learnedClauses;
     std::size_t filtered = 0;
+    std::size_t simFiltered = 0;
     bool limitReached = false;
     bool targetConflict = false;
     std::size_t redundantDominators = 0;
