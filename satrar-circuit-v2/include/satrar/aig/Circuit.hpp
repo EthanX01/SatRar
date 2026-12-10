@@ -96,6 +96,8 @@ public:
     [[nodiscard]] Literal driverLiteral(WireRef wire) const;
 
     void validate() const;
+    /// Run all validate() structural checks and return the computed topological order once.
+    [[nodiscard]] std::vector<NodeId> validateAndTopo() const;
     [[nodiscard]] std::vector<NodeId> topologicalOrder() const;
     [[nodiscard]] CircuitStats stats() const;
     [[nodiscard]] Circuit clone() const;

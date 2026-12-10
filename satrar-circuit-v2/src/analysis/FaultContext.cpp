@@ -46,7 +46,7 @@ FaultContext::FaultContext(aig::Circuit circuit, bool cacheDominatorProjections)
 
 FaultContext::FaultContext(std::shared_ptr<const FaultContextShared> shared, bool cacheDominatorProjections)
     : shared_(std::move(shared)), circuit_(shared_->circuit), graph_(shared_->graph), net_(shared_->net),
-      session_(net_), cacheDominatorProjections_(cacheDominatorProjections),
+      session_(net_, shared_->rootSeed), cacheDominatorProjections_(cacheDominatorProjections),
       affectedStamp_(circuit_.nodes().size(), 0u),
       seenStamp_(circuit_.nodes().size(), 0u),
       targetConeStamp_(circuit_.nodes().size(), 0u),
@@ -330,94 +330,143 @@ bool FaultContext::appendProjection() {
     return consistent;
 }
 
-MandatoryAssignments FaultContext::computeMandatoryAssignments(const std::vector<aig::Literal>& extra) {
+bool FaultContext::prepareAndApplyFaultAssumptions(const std::vector<aig::Literal>& extra) {
     requirements_.clear();
     status_ = FaultStatus::NoFault;
     const auto excite = excitation();
     if (!excite) {
         (void)session_.setAssumptions({});
-        return {};
+        return true;
     }
     const auto* pin = std::get_if<PinFault>(&fault_);
-    const auto start = pin ? pin->wire.destination : std::get<DominatorOutputFault>(fault_).dominatorNode;
-    const auto dominators = graph_.outputPostdominators(start);
-    if (dominators.empty()) {
-        status_ = FaultStatus::Conflict;
-        return {};
-    }
-    const auto nodeCount = circuit_.nodes().size();
-    const auto affectedMark = markFanoutCone(start);
+    const auto* domFault = std::get_if<DominatorOutputFault>(&fault_);
     bool reconvergent = false;
-    std::vector<aig::Literal> unaffected;
-    for (auto it = dominators.rbegin(); it != dominators.rend(); ++it) {
-        const auto gate = *it;
-        if (!pin && gate == start) {
-            continue;
-        }
-        unaffected.clear();
-        std::size_t changedCount = 0;
-        for (const auto wire : circuit_.faninWires(gate)) {
-            const auto edge = circuit_.driverLiteral(wire);
-            bool changed = false;
-            if (pin && gate == start) {
-                changed = wire == pin->wire;
-            } else if (!edge.isConstant()) {
-                const auto driver = circuit_.findNodeByAigVar(edge.variable());
-                changed = driver < nodeCount && affectedStamp_[driver] == affectedMark;
+
+    // Single-revision per-worker cache of clean dominator requirements (never caches solver trail).
+    const bool useDomReqCache = cacheDominatorProjections_ && domFault != nullptr;
+    const std::uint64_t domKey =
+        domFault ? (static_cast<std::uint64_t>(domFault->dominatorNode) << 1u) |
+                       static_cast<std::uint64_t>(domFault->stuckAt)
+                 : 0u;
+    bool reqHit = false;
+    if (useDomReqCache) {
+        if (const auto it = dominatorReqCache_.find(domKey); it != dominatorReqCache_.end()) {
+            reqHit = true;
+            ++profile_.computations;
+            if (it->second.reconvergent) {
+                ++profile_.projectionCacheHits;
             }
-            if (changed) {
-                ++changedCount;
+            if (!it->second.consistent) {
+                status_ = FaultStatus::Conflict;
+                return false;
+            }
+            reconvergent = it->second.reconvergent;
+            requirements_ = it->second.requirements;
+        }
+    }
+
+    if (!reqHit) {
+        const auto start = pin ? pin->wire.destination : domFault->dominatorNode;
+        const auto dominators = graph_.outputPostdominators(start);
+        if (dominators.empty()) {
+            status_ = FaultStatus::Conflict;
+            if (useDomReqCache) {
+                dominatorReqCache_.emplace(domKey, CachedDomReq{false, false, {}});
+            }
+            return false;
+        }
+        const auto nodeCount = circuit_.nodes().size();
+        const auto affectedMark = markFanoutCone(start);
+        std::vector<aig::Literal> unaffected;
+        for (auto it = dominators.rbegin(); it != dominators.rend(); ++it) {
+            const auto gate = *it;
+            if (!pin && gate == start) {
+                continue;
+            }
+            unaffected.clear();
+            std::size_t changedCount = 0;
+            for (const auto wire : circuit_.faninWires(gate)) {
+                const auto edge = circuit_.driverLiteral(wire);
+                bool changed = false;
+                if (pin && gate == start) {
+                    changed = wire == pin->wire;
+                } else if (!edge.isConstant()) {
+                    const auto driver = circuit_.findNodeByAigVar(edge.variable());
+                    changed = driver < nodeCount && affectedStamp_[driver] == affectedMark;
+                }
+                if (changed) {
+                    ++changedCount;
+                } else {
+                    unaffected.push_back(edge);
+                }
+            }
+            const auto kind = circuit_.nodes()[gate].gateKind();
+            if (changedCount != 1) {
+                reconvergent = true;
+                ++profile_.multiAffectedGates;
+                if (kind == aig::GateKind::Xor || kind == aig::GateKind::Xnor) {
+                    ++profile_.multiAffectedXor;
+                }
             } else {
-                unaffected.push_back(edge);
+                if (kind == aig::GateKind::Not || kind == aig::GateKind::Buf) {
+                    ++profile_.singleAffectedUnary;
+                } else if (unaffected.size() >= 2) {
+                    ++profile_.singleAffectedNary;
+                }
             }
-        }
-        const auto kind = circuit_.nodes()[gate].gateKind();
-        if (changedCount != 1) {
-            reconvergent = true;
-            ++profile_.multiAffectedGates;
-            if (kind == aig::GateKind::Xor || kind == aig::GateKind::Xnor) {
-                ++profile_.multiAffectedXor;
-            }
-        } else {
-            if (kind == aig::GateKind::Not || kind == aig::GateKind::Buf) {
-                ++profile_.singleAffectedUnary;
-            } else if (unaffected.size() >= 2) {
-                ++profile_.singleAffectedNary;
-            }
-        }
-        if (kind != aig::GateKind::Xor && kind != aig::GateKind::Xnor) {
-            for (const auto edge : unaffected) {
-                if (const auto required = sideInputRequirement(kind, edge)) {
-                    requirements_.push_back(*required);
+            if (kind != aig::GateKind::Xor && kind != aig::GateKind::Xnor) {
+                for (const auto edge : unaffected) {
+                    if (const auto required = sideInputRequirement(kind, edge)) {
+                        requirements_.push_back(*required);
+                    }
                 }
             }
         }
-    }
-    requirements_.push_back(*excite);
-    ++profile_.computations;
-    if (!reconvergent) {
-        ++profile_.projectionSkipped;
-    } else {
-        const auto began = std::chrono::steady_clock::now();
-        const bool consistent = appendProjection();
-        profile_.projectionSeconds +=
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
-        if (!consistent) {
-            status_ = FaultStatus::Conflict;
-            return {};
+        requirements_.push_back(*excite);
+        ++profile_.computations;
+        if (!reconvergent) {
+            ++profile_.projectionSkipped;
+        } else {
+            const auto began = std::chrono::steady_clock::now();
+            const bool consistent = appendProjection();
+            profile_.projectionSeconds +=
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+            if (!consistent) {
+                status_ = FaultStatus::Conflict;
+                if (useDomReqCache) {
+                    dominatorReqCache_.emplace(domKey, CachedDomReq{false, true, {}});
+                }
+                return false;
+            }
+        }
+        if (useDomReqCache) {
+            dominatorReqCache_.emplace(domKey, CachedDomReq{true, reconvergent, requirements_});
         }
     }
-    auto assumptions = requirements_;
-    assumptions.insert(assumptions.end(), extra.begin(), extra.end());
+
     const auto began = std::chrono::steady_clock::now();
-    const auto state = session_.setAssumptions(assumptions);
+    solver::QueryState state = solver::QueryState::Open;
+    if (extra.empty()) {
+        state = session_.setAssumptions(requirements_);
+    } else {
+        auto assumptions = requirements_;
+        assumptions.insert(assumptions.end(), extra.begin(), extra.end());
+        state = session_.setAssumptions(assumptions);
+    }
     profile_.propagationSeconds +=
         std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
     if (state == solver::QueryState::Conflict) {
         status_ = FaultStatus::Conflict;
-        return {};
+        return false;
     }
     status_ = reconvergent ? FaultStatus::NeedsExactTest : FaultStatus::Consistent;
+    return true;
+}
+
+MandatoryAssignments FaultContext::computeMandatoryAssignments(const std::vector<aig::Literal>& extra) {
+    if (!prepareAndApplyFaultAssumptions(extra)) {
+        return {};
+    }
     return snapshot();
 }
 

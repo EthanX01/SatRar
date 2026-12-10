@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace satrar::solver {
@@ -57,7 +58,19 @@ struct SessionStats {
 /// Gate-native BCP, guarded learning, and exact search over one GateNet.
 class SolverSession {
 public:
+    /// Precomputed root propagation result for one immutable GateNet so worker sessions skip O(N) seedRoot().
+    struct RootSeed {
+        struct RootEntry {
+            aig::Literal lit;
+            std::vector<aig::Literal> clause;
+        };
+        std::vector<RootEntry> trail;
+        bool inconsistent = false;
+    };
+
     explicit SolverSession(const GateNet& net);
+    SolverSession(const GateNet& net, const RootSeed& seed);
+    [[nodiscard]] static RootSeed computeRootSeed(const GateNet& net);
 
     [[nodiscard]] const GateNet& net() const noexcept { return net_; }
     [[nodiscard]] const SessionStats& stats() const noexcept { return stats_; }
@@ -127,8 +140,7 @@ private:
     std::vector<Mark> marks_;
     std::vector<aig::Literal> assumptions_;
     std::vector<std::vector<aig::Literal>> clauses_;
-    std::vector<std::vector<std::uint32_t>> clauseByVar_;
-    std::vector<std::uint32_t> touchedClauseVars_;
+    std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> clauseByVar_;
     ConflictInfo conflict_;
     SessionStats stats_;
     std::size_t qhead_ = 0;

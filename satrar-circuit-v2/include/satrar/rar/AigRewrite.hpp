@@ -17,6 +17,7 @@ namespace satrar::rar {
 class AigRewriteIndex {
 public:
     explicit AigRewriteIndex(const aig::Circuit& circuit);
+    AigRewriteIndex(const aig::Circuit& circuit, const std::vector<aig::NodeId>& topo);
 
     [[nodiscard]] const aig::Circuit& circuit() const noexcept { return circuit_; }
     [[nodiscard]] int andCount() const noexcept { return andCount_; }
@@ -25,7 +26,8 @@ public:
     [[nodiscard]] bool live(aig::NodeId id) const { return live_.at(id); }
     [[nodiscard]] int level(aig::NodeId id) const { return level_.at(id); }
     [[nodiscard]] int maxLevel() const noexcept { return maxLevel_; }
-    [[nodiscard]] const std::string& name(aig::NodeId id) const { return names_.at(id); }
+    /// Lazy node name formatting (avoids allocating O(N) heap strings per revision).
+    [[nodiscard]] std::string name(aig::NodeId id) const;
 
     [[nodiscard]] static std::uint64_t packKey(aig::Literal a, aig::Literal b) noexcept {
         std::uint32_t x = a.raw();
@@ -42,7 +44,6 @@ private:
     std::vector<int> refs_;
     std::vector<std::vector<aig::NodeId>> fanouts_;
     std::vector<std::vector<std::size_t>> outputUsers_;
-    std::vector<std::string> names_;
     std::vector<bool> live_;
     std::vector<int> level_;
     std::unordered_map<std::uint64_t, aig::NodeId> strash_;
@@ -68,6 +69,7 @@ public:
     [[nodiscard]] std::size_t strashHits() const noexcept { return strashHits_; }
     [[nodiscard]] std::size_t associativeStrashHits() const noexcept { return assocStrashHits_; }
     [[nodiscard]] aig::Circuit materialize() const;
+    [[nodiscard]] std::pair<aig::Circuit, std::vector<aig::NodeId>> materializeWithTopo() const;
     [[nodiscard]] std::vector<std::uint32_t> affectedVariables() const;
     [[nodiscard]] std::vector<std::uint32_t> triggerVariables() const;
     [[nodiscard]] std::vector<std::string> removedGates() const;

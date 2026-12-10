@@ -5,15 +5,16 @@
 
 namespace satrar::solver {
 
-GateNet::GateNet(const aig::Circuit& circuit) {
-    const auto order = circuit.topologicalOrder();
+GateNet::GateNet(const aig::Circuit& circuit) : GateNet(circuit, circuit.topologicalOrder()) {}
+
+GateNet::GateNet(const aig::Circuit& circuit, const std::vector<aig::NodeId>& order) {
     aigOf_.reserve(order.size() + 1);
     isPi_.reserve(order.size() + 1);
     aigOf_.push_back(0);
     isPi_.push_back(0);
     std::uint32_t maxVar = 0;
     for (const auto id : order) {
-        const auto& node = circuit.nodes().at(id);
+        const auto& node = circuit.nodes()[id];
         if (!node.isPrimaryInput() && !node.isLogic()) {
             continue;
         }
@@ -24,7 +25,7 @@ GateNet::GateNet(const aig::Circuit& circuit) {
         denseByAig_.assign(static_cast<std::size_t>(maxVar) + 1, 0u);
     }
     for (const auto id : order) {
-        const auto& node = circuit.nodes().at(id);
+        const auto& node = circuit.nodes()[id];
         if (!node.isPrimaryInput() && !node.isLogic()) {
             continue;
         }
@@ -43,7 +44,7 @@ GateNet::GateNet(const aig::Circuit& circuit) {
     incident_.assign(aigOf_.size(), {});
     gates_.reserve(order.size());
     for (const auto id : order) {
-        const auto& node = circuit.nodes().at(id);
+        const auto& node = circuit.nodes()[id];
         if (!node.isLogic()) {
             continue;
         }
@@ -52,31 +53,6 @@ GateNet::GateNet(const aig::Circuit& circuit) {
         gate.node = id;
         gate.aigVar = node.aagVar;
         gate.out = denseOfAig(node.aagVar);
-        const auto rawInputs = node.inputLiterals();
-        gate.inputs.reserve(rawInputs.size());
-        for (const auto edge : rawInputs) {
-            gate.inputs.push_back(pack(edge));
-        }
-        if (!gate.inputs.empty()) {
-            gate.left = gate.inputs[0];
-        }
-        if (gate.inputs.size() > 1) {
-            gate.right = gate.inputs[1];
-        }
-        for (std::size_t i = 0; i < gate.inputs.size() && !gate.aliased; ++i) {
-            const auto varI = gate.inputs[i].var;
-            if (varI == 0) continue;
-            if (varI == gate.out) {
-                gate.aliased = true;
-                break;
-            }
-            for (std::size_t j = i + 1; j < gate.inputs.size(); ++j) {
-                if (varI == gate.inputs[j].var) {
-                    gate.aliased = true;
-                    break;
-                }
-            }
-        }
         const auto index = static_cast<std::uint32_t>(gates_.size());
         auto add = [&](std::uint32_t var) {
             auto& list = incident_[var];
@@ -86,9 +62,50 @@ GateNet::GateNet(const aig::Circuit& circuit) {
             ++indexTouches_;
         };
         add(gate.out);
-        for (const auto& edge : gate.inputs) {
-            if (edge.var != gate.out) {
-                add(edge.var);
+        if (node.isAnd()) {
+            const auto& in = node.andInputs();
+            gate.arity = 2;
+            gate.left = pack(in.left);
+            gate.right = pack(in.right);
+            gate.aliased = (gate.left.var != 0 && (gate.left.var == gate.out || gate.left.var == gate.right.var)) ||
+                           (gate.right.var != 0 && gate.right.var == gate.out);
+            if (gate.left.var != gate.out) {
+                add(gate.left.var);
+            }
+            if (gate.right.var != gate.out && gate.right.var != gate.left.var) {
+                add(gate.right.var);
+            }
+        } else {
+            const auto rawInputs = node.inputLiterals();
+            gate.arity = static_cast<std::uint8_t>(std::min<std::size_t>(rawInputs.size(), 255));
+            gate.inputs.reserve(rawInputs.size());
+            for (const auto edge : rawInputs) {
+                gate.inputs.push_back(pack(edge));
+            }
+            if (!gate.inputs.empty()) {
+                gate.left = gate.inputs[0];
+            }
+            if (gate.inputs.size() > 1) {
+                gate.right = gate.inputs[1];
+            }
+            for (std::size_t i = 0; i < gate.inputs.size() && !gate.aliased; ++i) {
+                const auto varI = gate.inputs[i].var;
+                if (varI == 0) continue;
+                if (varI == gate.out) {
+                    gate.aliased = true;
+                    break;
+                }
+                for (std::size_t j = i + 1; j < gate.inputs.size(); ++j) {
+                    if (varI == gate.inputs[j].var) {
+                        gate.aliased = true;
+                        break;
+                    }
+                }
+            }
+            for (const auto& edge : gate.inputs) {
+                if (edge.var != gate.out) {
+                    add(edge.var);
+                }
             }
         }
         gates_.push_back(std::move(gate));

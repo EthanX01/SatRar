@@ -79,6 +79,8 @@ struct OptimizeOptions {
     bool enableSimFilter = true;
     /// Only reserve a zero-gain first-step move for hop-2 lookahead when it unlocks a single-use gate / MFFC >= 2.
     bool filterLowYieldZeroLookahead = false;
+    /// Under Lookahead2, skip hop-2 expansion whenever hop-1 already found a positive-gain move (commit greedily).
+    bool greedyOnPositive = false;
     std::uint32_t seed = 1;
     std::size_t maxAlternatives = 4;
     std::size_t maxTrials = 2000;

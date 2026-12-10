@@ -366,6 +366,10 @@ void Circuit::rebuildFaninFanout() {
 }
 
 void Circuit::validate() const {
+    (void)validateAndTopo();
+}
+
+std::vector<NodeId> Circuit::validateAndTopo() const {
     if (constFalseId_ == kInvalidNodeId || constTrueId_ == kInvalidNodeId) {
         throwValidation("circuit missing constant nodes");
     }
@@ -395,10 +399,11 @@ void Circuit::validate() const {
             throwValidation("undefined primary output variable");
         }
     }
-    const auto order = topologicalOrder();
+    auto order = topologicalOrder();
     if (order.size() != nodes_.size()) {
         throwValidation("combinational cycle detected");
     }
+    return order;
 }
 
 std::vector<NodeId> Circuit::topologicalOrder() const {

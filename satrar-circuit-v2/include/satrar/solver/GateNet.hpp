@@ -16,6 +16,7 @@ class GateNet {
 public:
     GateNet() = default;
     explicit GateNet(const aig::Circuit& circuit);
+    GateNet(const aig::Circuit& circuit, const std::vector<aig::NodeId>& order);
 
     [[nodiscard]] std::uint32_t signalCount() const noexcept {
         return static_cast<std::uint32_t>(aigOf_.size());
@@ -41,6 +42,7 @@ public:
         Edge right;
         aig::NodeId node = aig::kInvalidNodeId;
         std::uint32_t aigVar = 0;
+        std::uint8_t arity = 0;
         bool aliased = false;
     };
 

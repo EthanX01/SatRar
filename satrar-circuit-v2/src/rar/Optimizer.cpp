@@ -162,12 +162,13 @@ struct Revision {
     mutable std::string aigerBytes;
 
     Revision(aig::Circuit circuit, bool cacheDominatorProjectionsIn, bool useAigMode = false,
-             std::string precomputedAiger = {}, bool buildSim = true, std::uint64_t simSeed = 1)
+             std::string precomputedAiger = {}, bool buildSim = true, std::uint64_t simSeed = 1,
+             std::vector<aig::NodeId> precomputedTopo = {})
         : aigMode(useAigMode), cacheDominatorProjections(cacheDominatorProjectionsIn),
-          shared(std::make_shared<analysis::FaultContextShared>(std::move(circuit))),
+          shared(std::make_shared<analysis::FaultContextShared>(std::move(circuit), std::move(precomputedTopo))),
           aigerBytes(std::move(precomputedAiger)) {
         if (aigMode) {
-            aigIndex.emplace(shared->circuit);
+            aigIndex.emplace(shared->circuit, shared->topo);
         } else {
             nativeIndex.emplace(shared->circuit);
         }
@@ -191,7 +192,7 @@ struct Revision {
         return aigMode ? aigIndex->references(id) : nativeIndex->references(id);
     }
     [[nodiscard]] bool live(aig::NodeId id) const { return aigMode ? aigIndex->live(id) : nativeIndex->live(id); }
-    [[nodiscard]] const std::string& name(aig::NodeId id) const {
+    [[nodiscard]] std::string name(aig::NodeId id) const {
         return aigMode ? aigIndex->name(id) : nativeIndex->name(id);
     }
     [[nodiscard]] const std::string& cachedAiger(double& writeSeconds) const {
@@ -237,6 +238,10 @@ struct Patch {
         return aig ? aig->associativeStrashHits() : 0u;
     }
     [[nodiscard]] aig::Circuit materialize() const { return aig ? aig->materialize() : native->materialize(); }
+    [[nodiscard]] std::pair<aig::Circuit, std::vector<aig::NodeId>> materializeWithTopo() const {
+        if (aig) return aig->materializeWithTopo();
+        return {native->materialize(), {}};
+    }
     [[nodiscard]] std::vector<std::uint32_t> affectedVariables() const {
         return aig ? aig->affectedVariables() : native->affectedVariables();
     }
@@ -578,7 +583,9 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
     // Parallel lock-free work-stealing path for non-tiered batches (all AIG mode & Wire BENCH mode).
     const std::size_t desiredWorkers =
         (pool && pool->size() > 1 && !tiered && pins.size() >= 4)
-            ? std::min<std::size_t>(pool->size(), hop == 1 ? pins.size() : std::max<std::size_t>(1, pins.size() / 4))
+            ? (hop == 1 ? std::min<std::size_t>(pool->size(), pins.size())
+                        : std::min<std::size_t>(std::min<std::size_t>(2, pool->size()),
+                                                std::max<std::size_t>(1, pins.size() / 4)))
             : 1u;
     if (desiredWorkers > 1) {
         revision.ensureWorkers(desiredWorkers);
@@ -635,6 +642,12 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                 std::ostringstream candStream;
                 for (const auto stuck : {analysis::StuckAt::Zero, analysis::StuckAt::One}) {
                     if (Clock::now() >= deadline) break;
+                    // On a 2-input AND with non-constant inputs, pin 0 sa0 and pin 1 sa0 have identical
+                    // activation (a=1, b=1), output effect (1->0), dominators, and removal (gate -> 0).
+                    if (stuck == analysis::StuckAt::Zero && pin == 1 && revision.circuit().nodes()[id].isAnd() &&
+                        inputs.size() == 2 && !inputs[0].isConstant() && !inputs[1].isConstant()) {
+                        continue;
+                    }
                     const auto queryDeadline = std::min(deadline, Clock::now() + seconds(0.35));
                     const analysis::PinFault fault{{id, pin}, stuck};
                     struct Preview {
@@ -868,6 +881,11 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
         const auto hint = (tiered || allowLateDeep) ? releaseHint(revision, inputs[pin]) : 0;
         for (const auto stuck : {analysis::StuckAt::Zero, analysis::StuckAt::One}) {
             if (Clock::now() >= deadline) break;
+            // On a 2-input AND with non-constant inputs, pin 0 sa0 and pin 1 sa0 are identical.
+            if (stuck == analysis::StuckAt::Zero && pin == 1 && revision.circuit().nodes()[id].isAnd() &&
+                inputs.size() == 2 && !inputs[0].isConstant() && !inputs[1].isConstant()) {
+                continue;
+            }
             const auto queryDeadline = std::min(deadline, Clock::now() + seconds(0.35));
             const analysis::PinFault fault{{id, pin}, stuck};
             struct Preview {
@@ -1209,6 +1227,8 @@ struct ChosenPaths {
     std::vector<Path> paths;
     const Move* cachedMove = nullptr;
     std::unique_ptr<Revision> cachedChild;
+    std::vector<std::uint32_t> cachedTouched;
+    std::vector<std::string> cachedRemoved;
 };
 
 ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey>& firstPins,
@@ -1220,7 +1240,8 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
     for (const auto& move : moves) {
         if (move.gain > 0) paths.push_back({&move, std::nullopt, move.gain});
     }
-    if (options.policy == OptimizeOptions::Policy::Lookahead2) {
+    const bool skipLookaheadForPositive = options.greedyOnPositive && !paths.empty();
+    if (options.policy == OptimizeOptions::Policy::Lookahead2 && !skipLookaheadForPositive) {
         const auto lookaheadStart = Clock::now();
         int cachedBestGain = -1000000;
         const auto negBucketIndex = [](const Move& move) -> std::size_t {
@@ -1252,12 +1273,13 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
                 return 0;
             }
             const auto matStart = Clock::now();
-            auto childCircuit = patch.materialize();
+            auto [childCircuit, childTopo] = patch.materializeWithTopo();
             metrics.materialize += elapsed(matStart);
             const auto rebuildStart = Clock::now();
             auto child = std::make_unique<Revision>(
                 std::move(childCircuit), options.cacheDominatorProjections, parent.aigMode, std::string{},
-                options.enableSimFilter, static_cast<std::uint64_t>(options.seed) * 1315423911ULL + round + slotIndex);
+                options.enableSimFilter, static_cast<std::uint64_t>(options.seed) * 1315423911ULL + round + slotIndex,
+                std::move(childTopo));
             const double rebuildS = elapsed(rebuildStart);
             metrics.revisionRebuild += rebuildS;
             ++metrics.revisionRebuilds;
@@ -1295,13 +1317,13 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
                                       << '\t' << pins.size() << '\t' << (truncated ? 1 : 0) << '\t' << bestSecondGain
                                       << '\t' << bestPathGain << '\t' << move.key << '\n';
             }
-            if (options.width == 1) {
-                const int effectiveGain = std::max(move.gain, bestPathGain);
-                if (!chosen.cachedChild || effectiveGain > cachedBestGain) {
-                    cachedBestGain = effectiveGain;
-                    chosen.cachedMove = &move;
-                    chosen.cachedChild = std::move(child);
-                }
+            const int effectiveGain = std::max(move.gain, bestPathGain);
+            if (effectiveGain > 0 && (!chosen.cachedChild || effectiveGain > cachedBestGain)) {
+                cachedBestGain = effectiveGain;
+                chosen.cachedMove = &move;
+                chosen.cachedChild = std::move(child);
+                chosen.cachedTouched = affected;
+                chosen.cachedRemoved = patch.removedGates();
             }
             return bestPathGain;
         };
@@ -1423,6 +1445,7 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
 
 struct VerifiedMove {
     aig::Circuit circuit;
+    std::vector<aig::NodeId> topo;
     std::string aigerBytes;
     std::vector<std::uint32_t> touched;
     std::vector<std::string> removed;
@@ -1452,14 +1475,14 @@ std::optional<VerifiedMove> verifyMove(const Revision& parent, const Move& move,
             return std::nullopt;
         }
         const auto matStart = Clock::now();
-        auto child = patch.materialize();
+        auto [child, childTopo] = patch.materializeWithTopo();
         metrics.materialize += elapsed(matStart);
         if (parent.gateCount() - patch.gateCount() != move.gain ||
             serializedGateCount(child) != patch.gateCount()) {
             log << "status=GainMismatch key=" << move.key << '\n';
             return std::nullopt;
         }
-        return VerifiedMove{std::move(child), {}, patch.affectedVariables(), patch.removedGates(),
+        return VerifiedMove{std::move(child), std::move(childTopo), {}, patch.affectedVariables(), patch.removedGates(),
                             parent.name(where.target.wire.destination), parent.name(where.dominator),
                             sources(parent, move.alternative)};
     }
@@ -1477,7 +1500,7 @@ std::optional<VerifiedMove> verifyMove(const Revision& parent, const Move& move,
         return std::nullopt;
     }
     const auto matStart = Clock::now();
-    auto child = patch.materialize();
+    auto [child, childTopo] = patch.materializeWithTopo();
     metrics.materialize += elapsed(matStart);
     if (parent.gateCount() - patch.gateCount() != move.gain ||
         serializedGateCount(child) != patch.gateCount()) {
@@ -1506,8 +1529,8 @@ std::optional<VerifiedMove> verifyMove(const Revision& parent, const Move& move,
     if (proof[0].verdict != EquivalenceVerdict::Equivalent || proof[1].verdict != EquivalenceVerdict::Equivalent) {
         return std::nullopt;
     }
-    return VerifiedMove{std::move(child), std::move(childAiger), patch.affectedVariables(), patch.removedGates(),
-                        parent.name(where.target.wire.destination), parent.name(where.dominator),
+    return VerifiedMove{std::move(child), std::move(childTopo), std::move(childAiger), patch.affectedVariables(),
+                        patch.removedGates(), parent.name(where.target.wire.destination), parent.name(where.dominator),
                         sources(parent, move.alternative)};
 }
 
@@ -1884,8 +1907,10 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
                 auto one = verifyMove(*restored, alt.first, options, checker, moveDeadline, summary, metrics, log);
                 if (!one) continue;
                 const auto reb1 = Clock::now();
-                auto child = std::make_unique<Revision>(std::move(one->circuit), options.cacheDominatorProjections,
-                                                        aigMode, std::move(one->aigerBytes));
+                auto child = std::make_unique<Revision>(
+                    std::move(one->circuit), options.cacheDominatorProjections, aigMode, std::move(one->aigerBytes),
+                    options.enableSimFilter, static_cast<std::uint64_t>(options.seed) + revisionId + 1,
+                    std::move(one->topo));
                 const double r1 = elapsed(reb1);
                 metrics.revisionRebuild += r1;
                 ++metrics.revisionRebuilds;
@@ -1905,8 +1930,10 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
                     two = verifyMove(*child, *alt.second, options, checker, moveDeadline, summary, metrics, log);
                     if (!two) continue;
                     const auto reb2 = Clock::now();
-                    child = std::make_unique<Revision>(std::move(two->circuit), options.cacheDominatorProjections,
-                                                       aigMode, std::move(two->aigerBytes));
+                    child = std::make_unique<Revision>(
+                        std::move(two->circuit), options.cacheDominatorProjections, aigMode, std::move(two->aigerBytes),
+                        options.enableSimFilter, static_cast<std::uint64_t>(options.seed) + revisionId + 2,
+                        std::move(two->topo));
                     const double r2 = elapsed(reb2);
                     metrics.revisionRebuild += r2;
                     ++metrics.revisionRebuilds;
@@ -2016,23 +2043,43 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
             const auto steps = path.second ? 2u : 1u;
             if (options.maxCommits != 0 && inMemoryCommits + steps > options.maxCommits) continue;
             ++attempts;
-            auto one = verifyMove(*current, *path.first, options, checker, moveDeadline, summary, metrics, log);
-            if (!one) continue;
+            std::optional<VerifiedMove> one;
             std::unique_ptr<Revision> child;
-            if (chosen.cachedChild && chosen.cachedMove == path.first) {
-                child = std::move(chosen.cachedChild);
-                child->setCachedAiger(std::move(one->aigerBytes));
+            if (options.checkpointOnlyCec && chosen.cachedChild && chosen.cachedMove == path.first) {
+                const int cachedCount = chosen.cachedChild->gateCount();
+                const int serCount =
+                    aigMode ? static_cast<int>(chosen.cachedChild->circuit().stats().andGates)
+                            : static_cast<int>(aig::BenchWriter::gateCount(chosen.cachedChild->circuit()));
+                if (current->gateCount() - cachedCount == path.first->gain && serCount == cachedCount) {
+                    const auto& where = attachment(path.first->alternative);
+                    child = std::move(chosen.cachedChild);
+                    one = VerifiedMove{aig::Circuit{}, {}, {}, std::move(chosen.cachedTouched),
+                                       std::move(chosen.cachedRemoved),
+                                       current->name(where.target.wire.destination), current->name(where.dominator),
+                                       sources(*current, path.first->alternative)};
+                } else {
+                    log << "status=GainMismatch key=" << path.first->key << '\n';
+                    continue;
+                }
             } else {
-                const auto rebuildOneStart = Clock::now();
-                child = std::make_unique<Revision>(
-                    std::move(one->circuit), options.cacheDominatorProjections, aigMode, std::move(one->aigerBytes),
-                    options.enableSimFilter, static_cast<std::uint64_t>(options.seed) + revisionId + 1);
-                const double r1 = elapsed(rebuildOneStart);
-                metrics.revisionRebuild += r1;
-                ++metrics.revisionRebuilds;
-                metrics.commitRebuild += r1;
-                ++metrics.commitRebuilds;
-                metrics.simBuild += child->simBuildSeconds;
+                one = verifyMove(*current, *path.first, options, checker, moveDeadline, summary, metrics, log);
+                if (!one) continue;
+                if (chosen.cachedChild && chosen.cachedMove == path.first) {
+                    child = std::move(chosen.cachedChild);
+                    child->setCachedAiger(std::move(one->aigerBytes));
+                } else {
+                    const auto rebuildOneStart = Clock::now();
+                    child = std::make_unique<Revision>(
+                        std::move(one->circuit), options.cacheDominatorProjections, aigMode, std::move(one->aigerBytes),
+                        options.enableSimFilter, static_cast<std::uint64_t>(options.seed) + revisionId + 1,
+                        std::move(one->topo));
+                    const double r1 = elapsed(rebuildOneStart);
+                    metrics.revisionRebuild += r1;
+                    ++metrics.revisionRebuilds;
+                    metrics.commitRebuild += r1;
+                    ++metrics.commitRebuilds;
+                    metrics.simBuild += child->simBuildSeconds;
+                }
             }
             auto touched = one->touched;
             std::optional<VerifiedMove> two;
@@ -2043,7 +2090,8 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
                 const auto rebuildTwoStart = Clock::now();
                 child = std::make_unique<Revision>(
                     std::move(two->circuit), options.cacheDominatorProjections, aigMode, std::move(two->aigerBytes),
-                    options.enableSimFilter, static_cast<std::uint64_t>(options.seed) + revisionId + 2);
+                    options.enableSimFilter, static_cast<std::uint64_t>(options.seed) + revisionId + 2,
+                    std::move(two->topo));
                 const double r2 = elapsed(rebuildTwoStart);
                 metrics.revisionRebuild += r2;
                 ++metrics.revisionRebuilds;
@@ -2411,6 +2459,8 @@ int runOptimizeCommand(int argc, char** argv) {
         } else if (flag == "--no-filter-zero-lookahead") {
             explicitFilterZero = true;
             options.filterLowYieldZeroLookahead = false;
+        } else if (flag == "--greedy-on-positive") {
+            options.greedyOnPositive = true;
         } else if (flag == "--max-commits" || flag == "--defer-rounds") options.maxCommits = std::stoull(need());
         else if (flag == "--checkpoint-every") options.checkpointEveryCommits = std::stoull(need());
         else if (flag == "--checkpoint-interval-seconds") options.checkpointIntervalSeconds = std::stod(need());

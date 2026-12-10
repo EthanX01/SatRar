@@ -122,34 +122,46 @@ std::vector<std::uint32_t> rawsOf(const std::vector<Literal>& lits) {
 }  // namespace
 
 std::string canonicalKey(const aig::Circuit& circuit, const Alternative& alternative) {
+    if (const auto* wire = std::get_if<WireAlternative>(&alternative)) {
+        const auto& pin = wire->attachment.target;
+        std::string out;
+        out.reserve(48);
+        out += std::to_string(circuit.nodes()[pin.wire.destination].aagVar);
+        out.push_back(',');
+        out += std::to_string(int(pin.wire.inputPin));
+        out.push_back(',');
+        out.push_back(pin.stuckAt == analysis::StuckAt::One ? '1' : '0');
+        out.push_back(',');
+        out += std::to_string(circuit.nodes()[wire->attachment.dominator].aagVar);
+        out.push_back(',');
+        if (wire->attachment.dominatorStuckAt == analysis::StuckAt::One) {
+            out += "1:";
+        }
+        out += "w,";
+        out += std::to_string(wire->source.raw());
+        return out;
+    }
+    const auto& gate = std::get<GateAlternative>(alternative);
+    const auto& pin = gate.attachment.target;
     std::ostringstream out;
-    std::visit(
-        [&](const auto& candidate) {
-            const auto& pin = candidate.attachment.target;
-            out << circuit.nodes().at(pin.wire.destination).aagVar << ',' << int(pin.wire.inputPin) << ','
-                << (pin.stuckAt == analysis::StuckAt::One ? 1 : 0) << ','
-                << circuit.nodes().at(candidate.attachment.dominator).aagVar << ',';
-            if (candidate.attachment.dominatorStuckAt == analysis::StuckAt::One) {
-                out << "1:";
-            }
-            if constexpr (std::is_same_v<std::decay_t<decltype(candidate)>, WireAlternative>) {
-                out << "w," << candidate.source.raw();
-            } else {
-                auto conj = candidate.conjunction;
-                auto disj = candidate.disjunction;
-                std::sort(conj.begin(), conj.end(), [](Literal a, Literal b) { return a.raw() < b.raw(); });
-                std::sort(disj.begin(), disj.end(), [](Literal a, Literal b) { return a.raw() < b.raw(); });
-                out << "g";
-                for (const auto lit : conj) {
-                    out << ',' << lit.raw();
-                }
-                out << '/';
-                for (std::size_t i = 0; i < disj.size(); ++i) {
-                    out << (i ? "+" : "") << disj[i].raw();
-                }
-            }
-        },
-        alternative);
+    out << circuit.nodes().at(pin.wire.destination).aagVar << ',' << int(pin.wire.inputPin) << ','
+        << (pin.stuckAt == analysis::StuckAt::One ? 1 : 0) << ','
+        << circuit.nodes().at(gate.attachment.dominator).aagVar << ',';
+    if (gate.attachment.dominatorStuckAt == analysis::StuckAt::One) {
+        out << "1:";
+    }
+    auto conj = gate.conjunction;
+    auto disj = gate.disjunction;
+    std::sort(conj.begin(), conj.end(), [](Literal a, Literal b) { return a.raw() < b.raw(); });
+    std::sort(disj.begin(), disj.end(), [](Literal a, Literal b) { return a.raw() < b.raw(); });
+    out << "g";
+    for (const auto lit : conj) {
+        out << ',' << lit.raw();
+    }
+    out << '/';
+    for (std::size_t i = 0; i < disj.size(); ++i) {
+        out << (i ? "+" : "") << disj[i].raw();
+    }
     return out.str();
 }
 
@@ -231,6 +243,7 @@ std::vector<Alternative> SatRarEngine::run() {
         targetOracle.emplace(context_.net());
         (void)targetOracle->setAssumptions(context_.requirements());
     }
+    std::unordered_set<std::uint64_t> seenWire;
     std::set<std::tuple<aig::NodeId, int, std::vector<std::uint32_t>, std::vector<std::uint32_t>>> seen;
     std::set<std::vector<std::uint32_t>> installed;
     context_.markTargetFanoutCone(target_.wire.destination);
@@ -266,12 +279,23 @@ std::vector<Alternative> SatRarEngine::run() {
         if (cancelled(options_, statistics_, "dominator")) break;
         statistics_.limitScope = "dominator:" + std::to_string(domVar);
         context_.setDominatorOutputFault({dom, domStuck});
-        auto domMa = context_.computeMandatoryAssignments();
-        if (!learnSnapshot(domMa)) {
+        const bool needDomSnapshot = (depth != 0) || targetOracle.has_value();
+        std::optional<analysis::MandatoryAssignments> domMaOpt;
+        bool domOk = false;
+        if (needDomSnapshot) {
+            domMaOpt = context_.computeMandatoryAssignments();
+            domOk = learnSnapshot(*domMaOpt);
+        } else {
+            domOk = context_.prepareAndApplyFaultAssumptions();
+        }
+        if (!domOk) {
             ++statistics_.redundantDominators;
             statistics_.redundancy.push_back({RedundancyEvent::Kind::Dominator, dom});
             continue;
         }
+        const auto domValueOf = [&](Literal lit) -> std::optional<bool> {
+            return domMaOpt ? domMaOpt->valueOf(lit) : prop.value(lit);
+        };
         const auto firstAlternative = results.size();
         const auto eligible = [&](Literal lit) {
             if (lit.isConstant()) {
@@ -281,18 +305,45 @@ std::vector<Alternative> SatRarEngine::run() {
         };
         const auto emit = [&](std::vector<Literal> operands, std::vector<Literal> choices, const char* evidence) {
             const auto began = std::chrono::steady_clock::now();
+            if (operands.size() == 1 && choices.empty()) {
+                const auto raw = operands.front().raw();
+                const std::uint64_t wireKey =
+                    (static_cast<std::uint64_t>(dom) << 33u) |
+                    (static_cast<std::uint64_t>(domStuck == analysis::StuckAt::One ? 1u : 0u) << 32u) |
+                    static_cast<std::uint64_t>(raw);
+                statistics_.profileCanonical += since(began);
+                if (!seenWire.insert(wireKey).second) {
+                    return false;
+                }
+                trace(std::string("emit\t") + evidence);
+                Attachment attach{target_, dom, evidence, domStuck};
+                results.emplace_back(WireAlternative{attach, ~Literal(raw)});
+                return true;
+            }
             const auto lhs = rawsOf(operands);
             const auto rhs = rawsOf(choices);
             statistics_.profileCanonical += since(began);
-            if (lhs.empty() || !seen.emplace(dom, static_cast<int>(domStuck), lhs, rhs).second) {
+            if (lhs.empty()) {
+                return false;
+            }
+            if (lhs.size() == 1 && rhs.empty()) {
+                const std::uint64_t wireKey =
+                    (static_cast<std::uint64_t>(dom) << 33u) |
+                    (static_cast<std::uint64_t>(domStuck == analysis::StuckAt::One ? 1u : 0u) << 32u) |
+                    static_cast<std::uint64_t>(lhs.front());
+                if (!seenWire.insert(wireKey).second) {
+                    return false;
+                }
+                trace(std::string("emit\t") + evidence);
+                Attachment attach{target_, dom, evidence, domStuck};
+                results.emplace_back(WireAlternative{attach, ~Literal(lhs.front())});
+                return true;
+            }
+            if (!seen.emplace(dom, static_cast<int>(domStuck), lhs, rhs).second) {
                 return false;
             }
             trace(std::string("emit\t") + evidence);
             Attachment attach{target_, dom, evidence, domStuck};
-            if (lhs.size() == 1 && rhs.empty()) {
-                results.emplace_back(WireAlternative{attach, ~Literal(lhs.front())});
-                return true;
-            }
             GateAlternative gate{attach, {}, {}};
             for (const auto raw : lhs) {
                 gate.conjunction.emplace_back(raw);
@@ -311,9 +362,10 @@ std::vector<Alternative> SatRarEngine::run() {
             if (!eligible(lit)) {
                 continue;
             }
-            if (domMa.valueOf(lit) == false) {
+            const auto dv = domValueOf(lit);
+            if (dv == false) {
                 emit({lit}, {}, "opposite-MA");
-            } else if (!domMa.valueOf(lit)) {
+            } else if (!dv) {
                 decisions.push_back(lit);
             }
         }
@@ -355,7 +407,7 @@ std::vector<Alternative> SatRarEngine::run() {
             }
             std::vector<Literal> choices;
             for (const auto lit : prop.trail()) {
-                if (eligible(lit) && !domMa.valueOf(lit) && !targetMa.valueOf(lit)) {
+                if (eligible(lit) && !domValueOf(lit) && !targetMa.valueOf(lit)) {
                     choices.push_back(~lit);
                 }
             }
@@ -475,7 +527,13 @@ std::vector<Alternative> SatRarEngine::run() {
                 statistics_.maxDepth = std::max<unsigned>(statistics_.maxDepth, static_cast<unsigned>(trial.size()));
                 std::optional<std::vector<Literal>> clause;
                 if (!prop.pushAssumption(lit)) {
-                    auto roots = trialSupport(std::nullopt);
+                    auto conflictRoots = prop.explainConflict().roots;
+                    std::vector<Literal> roots;
+                    for (const auto decision : trial) {
+                        if (std::find(conflictRoots.begin(), conflictRoots.end(), decision) != conflictRoots.end()) {
+                            roots.push_back(decision);
+                        }
+                    }
                     if (roots.empty()) {
                         baseDead = true;
                         ++statistics_.redundantDominators;
@@ -484,11 +542,10 @@ std::vector<Alternative> SatRarEngine::run() {
                         emit(roots, {}, conflictEvidence(roots.size()));
                     }
                     if (options_.enableLearning) {
-                        auto premises = prop.explainConflict().roots;
-                        for (auto& premise : premises) {
+                        for (auto& premise : conflictRoots) {
                             premise = ~premise;
                         }
-                        clause = std::move(premises);
+                        clause = std::move(conflictRoots);
                     }
                 } else {
                     std::size_t signals = 0;

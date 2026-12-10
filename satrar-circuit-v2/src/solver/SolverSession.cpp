@@ -61,13 +61,48 @@ bool Budget::chargeDecision() {
 SolverSession::SolverSession(const GateNet& net) : net_(net) {
     values_.assign(net_.signalCount(), 0);
     trailIndex_.assign(net_.signalCount(), kNoTrail);
-    clauseByVar_.assign(net_.signalCount(), {});
     walkStamp_.assign(net_.signalCount(), 0);
     constructing_ = true;
     seedRoot();
     rootTrailSize_ = trail_.size();
     rootInconsistent_ = inconsistent_;
     constructing_ = false;
+}
+
+SolverSession::SolverSession(const GateNet& net, const RootSeed& seed) : net_(net) {
+    values_.assign(net_.signalCount(), 0);
+    trailIndex_.assign(net_.signalCount(), kNoTrail);
+    walkStamp_.assign(net_.signalCount(), 0);
+    values_[0] = -1;
+    marks_.push_back(Mark{0, 0, false});
+    trail_.reserve(seed.trail.size());
+    trailLits_.reserve(seed.trail.size());
+    for (const auto& item : seed.trail) {
+        const auto dense = denseOf(item.lit);
+        if (dense != 0) {
+            values_[dense] = item.lit.inverted() ? std::int8_t{-1} : std::int8_t{1};
+            trailIndex_[dense] = trail_.size();
+        }
+        trail_.push_back(Entry{item.lit, 0, ReasonKind::Root, 0, item.clause});
+        trailLits_.push_back(item.lit);
+    }
+    qhead_ = trail_.size();
+    inconsistent_ = seed.inconsistent;
+    rootTrailSize_ = trail_.size();
+    rootInconsistent_ = seed.inconsistent;
+    stats_.rootAssignments = rootTrailSize_;
+    marks_.push_back(Mark{rootTrailSize_, rootTrailSize_, inconsistent_});
+}
+
+SolverSession::RootSeed SolverSession::computeRootSeed(const GateNet& net) {
+    SolverSession temp(net);
+    RootSeed seed;
+    seed.inconsistent = temp.rootInconsistent_;
+    seed.trail.reserve(temp.rootTrailSize_);
+    for (std::size_t i = 0; i < temp.rootTrailSize_; ++i) {
+        seed.trail.push_back(RootSeed::RootEntry{temp.trail_[i].lit, temp.trail_[i].clause});
+    }
+    return seed;
 }
 
 void SolverSession::seedRoot() {
@@ -102,10 +137,7 @@ void SolverSession::resetAssignments() {
     stats_.learnedClauses = learnedCount;
     assumptions_.clear();
     clauses_.clear();
-    for (const auto var : touchedClauseVars_) {
-        clauseByVar_[var].clear();
-    }
-    touchedClauseVars_.clear();
+    clauseByVar_.clear();
     seedRoot();
     for (const auto& clause : learned) {
         (void)addClause(clause);
@@ -120,10 +152,7 @@ void SolverSession::resetAssignments() {
 
 void SolverSession::forgetLearned() {
     clauses_.clear();
-    for (const auto var : touchedClauseVars_) {
-        clauseByVar_[var].clear();
-    }
-    touchedClauseVars_.clear();
+    clauseByVar_.clear();
     stats_.learnedClauses = 0;
     assumptions_.clear();
     if (rootInconsistent_) {
@@ -346,7 +375,7 @@ bool SolverSession::propagateGate(std::uint32_t index) {
         return false;
     }
     const auto& gate = net_.gate(index);
-    if (!(gate.kind == aig::GateKind::And && gate.inputs.size() == 2)) {
+    if (!(gate.kind == aig::GateKind::And && gate.arity == 2)) {
         return propagateByRule(index);
     }
     ++stats_.incidentGateVisits;
@@ -618,11 +647,7 @@ bool SolverSession::addClause(std::vector<aig::Literal> clause) {
     const auto id = static_cast<std::uint32_t>(clauses_.size());
     for (const auto lit : lits) {
         const auto dense = denseOf(lit);
-        auto& list = clauseByVar_.at(dense);
-        if (list.empty()) {
-            touchedClauseVars_.push_back(dense);
-        }
-        list.push_back(id);
+        clauseByVar_[dense].push_back(id);
     }
     clauses_.push_back(std::move(lits));
     ++stats_.learnedClauses;
@@ -642,11 +667,13 @@ QueryState SolverSession::propagate(Budget* budget) {
                 return QueryState::Conflict;
             }
         }
-        if (var < clauseByVar_.size()) {
-            const auto& watchers = clauseByVar_[var];
-            for (std::size_t wi = 0; wi < watchers.size(); ++wi) {
-                if (!enforceClause(watchers[wi])) {
-                    return QueryState::Conflict;
+        if (!clauseByVar_.empty()) {
+            if (const auto it = clauseByVar_.find(var); it != clauseByVar_.end()) {
+                const auto& watchers = it->second;
+                for (std::size_t wi = 0; wi < watchers.size(); ++wi) {
+                    if (!enforceClause(watchers[wi])) {
+                        return QueryState::Conflict;
+                    }
                 }
             }
         }

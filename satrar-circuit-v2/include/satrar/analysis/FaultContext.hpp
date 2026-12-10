@@ -15,14 +15,19 @@ namespace satrar::analysis {
 /// Immutable per-revision structures shared lock-free across worker FaultContexts.
 struct FaultContextShared {
     aig::Circuit circuit;
+    std::vector<aig::NodeId> topo;
     GraphAnalysis graph;
     solver::GateNet net;
-    std::vector<aig::NodeId> topo;
+    solver::SolverSession::RootSeed rootSeed;
     std::vector<std::size_t> rank;
     std::uint32_t maxVar = 0;
 
-    explicit FaultContextShared(aig::Circuit c)
-        : circuit(std::move(c)), graph(circuit), net(circuit), topo(circuit.topologicalOrder()),
+    explicit FaultContextShared(aig::Circuit c, std::vector<aig::NodeId> precomputedTopo = {})
+        : circuit(std::move(c)),
+          topo(precomputedTopo.empty() ? circuit.topologicalOrder() : std::move(precomputedTopo)),
+          graph(circuit),
+          net(circuit, topo),
+          rootSeed(solver::SolverSession::computeRootSeed(net)),
           rank(circuit.nodes().size(), 0) {
         for (std::size_t i = 0; i < topo.size(); ++i) {
             rank[topo[i]] = i;
@@ -79,6 +84,9 @@ public:
 
     [[nodiscard]] MandatoryAssignments computeMandatoryAssignments(
         const std::vector<aig::Literal>& extra = {});
+    /// Prepare requirements and apply session_.setAssumptions() without building a MandatoryAssignments snapshot.
+    /// Returns true iff consistent (status_ != Conflict).
+    [[nodiscard]] bool prepareAndApplyFaultAssumptions(const std::vector<aig::Literal>& extra = {});
     [[nodiscard]] MandatoryAssignments snapshot() const;
     void markTargetFanoutCone(aig::NodeId start) const;
     [[nodiscard]] bool inTargetFanoutCone(aig::NodeId id) const noexcept {
@@ -112,9 +120,15 @@ private:
     FaultStatus status_ = FaultStatus::NoFault;
     FaultProfile profile_;
     bool cacheDominatorProjections_;
-    // This context owns one circuit revision. Cache only projection literals and conflicts.
+    // This context owns one circuit revision. Cache only projection literals, dominator requirements, and conflicts.
     std::unordered_map<std::uint64_t, Projection> dominatorProjections_;
     std::size_t projectionCacheSize_ = 0;
+    struct CachedDomReq {
+        bool consistent = false;
+        bool reconvergent = false;
+        std::vector<aig::Literal> requirements;
+    };
+    std::unordered_map<std::uint64_t, CachedDomReq> dominatorReqCache_;
     mutable std::vector<std::uint32_t> affectedStamp_;
     mutable std::uint32_t affectedGen_ = 0;
     mutable std::vector<std::uint32_t> seenStamp_;

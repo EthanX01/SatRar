@@ -17,11 +17,13 @@ std::pair<aig::Literal, aig::Literal> canonicalPair(aig::Literal a, aig::Literal
 }  // namespace
 
 AigRewriteIndex::AigRewriteIndex(const aig::Circuit& circuit)
+    : AigRewriteIndex(circuit, circuit.topologicalOrder()) {}
+
+AigRewriteIndex::AigRewriteIndex(const aig::Circuit& circuit, const std::vector<aig::NodeId>& topo)
     : circuit_(circuit),
       refs_(circuit.nodes().size(), 0),
       fanouts_(circuit.nodes().size()),
       outputUsers_(circuit.nodes().size()),
-      names_(circuit.nodes().size()),
       live_(circuit.nodes().size(), false),
       level_(circuit.nodes().size(), 0) {
     const auto& nodes = circuit.nodes();
@@ -30,15 +32,6 @@ AigRewriteIndex::AigRewriteIndex(const aig::Circuit& circuit)
         maxVar_ = std::max(maxVar_, node.aagVar);
         if (node.isLogic() && !node.isAnd()) {
             throw std::invalid_argument("AigRewriteIndex requires a pure 2-input AND circuit");
-        }
-        if (node.symbol && !node.symbol->empty()) {
-            names_[id] = *node.symbol;
-        } else if (node.isPrimaryInput()) {
-            names_[id] = "i" + std::to_string(node.aagVar);
-        } else if (node.isAnd()) {
-            names_[id] = "a" + std::to_string(node.aagVar);
-        } else {
-            names_[id] = id == circuit.constTrueId() ? "1" : "0";
         }
     }
 
@@ -80,7 +73,6 @@ AigRewriteIndex::AigRewriteIndex(const aig::Circuit& circuit)
     }
 
     strash_.reserve(nodes.size() * 2u);
-    const auto topo = circuit.topologicalOrder();
     for (const auto id : topo) {
         const auto& node = nodes[id];
         if (!node.isAnd() || !live_[id]) {
@@ -109,6 +101,20 @@ AigRewriteIndex::AigRewriteIndex(const aig::Circuit& circuit)
         const auto key = packKey(in.left, in.right);
         strash_.emplace(key, id);
     }
+}
+
+std::string AigRewriteIndex::name(aig::NodeId id) const {
+    const auto& node = circuit_.nodes().at(id);
+    if (node.symbol && !node.symbol->empty()) {
+        return *node.symbol;
+    }
+    if (node.isPrimaryInput()) {
+        return "i" + std::to_string(node.aagVar);
+    }
+    if (node.isAnd()) {
+        return "a" + std::to_string(node.aagVar);
+    }
+    return id == circuit_.constTrueId() ? "1" : "0";
 }
 
 AigRewrite::AigRewrite(const AigRewriteIndex& index)
@@ -615,6 +621,10 @@ void AigRewrite::remove(analysis::PinFault target) {
 }
 
 aig::Circuit AigRewrite::materialize() const {
+    return materializeWithTopo().first;
+}
+
+std::pair<aig::Circuit, std::vector<aig::NodeId>> AigRewrite::materializeWithTopo() const {
     if (!valid_) {
         throw std::runtime_error("AigRewrite::materialize called on invalid/cyclic overlay");
     }
@@ -650,8 +660,8 @@ aig::Circuit AigRewrite::materialize() const {
     }
     result.rebuildFaninFanout();
     result.copyInterfaceFrom(src);
-    result.validate();
-    return result;
+    auto topo = result.validateAndTopo();
+    return {std::move(result), std::move(topo)};
 }
 
 std::vector<std::uint32_t> AigRewrite::affectedVariables() const {
@@ -694,9 +704,10 @@ std::vector<std::uint32_t> AigRewrite::triggerVariables() const {
 
 std::vector<std::string> AigRewrite::removedGates() const {
     std::vector<std::string> names;
+    names.reserve(removed_.size());
     for (const auto id : removed_) {
-        if (id < index_.names_.size()) {
-            names.push_back(index_.names_[id]);
+        if (id < index_.circuit_.nodes().size()) {
+            names.push_back(index_.name(id));
         }
     }
     std::sort(names.begin(), names.end());
