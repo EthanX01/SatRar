@@ -247,6 +247,22 @@ std::vector<Alternative> SatRarEngine::run() {
     std::set<std::tuple<aig::NodeId, int, std::vector<std::uint32_t>, std::vector<std::uint32_t>>> seen;
     std::set<std::vector<std::uint32_t>> installed;
     context_.markTargetFanoutCone(target_.wire.destination);
+    struct EligibleLit {
+        Literal lit;
+        aig::NodeId node;
+    };
+    std::vector<EligibleLit> eligibleTarget;
+    eligibleTarget.reserve(targetMa.items().size());
+    for (const auto& entry : targetMa.items()) {
+        const auto lit = entry.lit;
+        if (lit.isConstant()) {
+            continue;
+        }
+        const auto node = circuit.findNodeByAigVar(lit.variable());
+        if (!context_.inTargetFanoutCone(node)) {
+            eligibleTarget.push_back({lit, node});
+        }
+    }
 
     for (const auto dom : graph.dominatorsForWire(target_.wire)) {
         if (cancelled(options_, statistics_, "dominator")) break;
@@ -355,18 +371,15 @@ std::vector<Alternative> SatRarEngine::run() {
             return true;
         };
 
-        std::vector<Literal> decisions;
-        for (const auto& entry : targetMa.items()) {
+        std::vector<EligibleLit> decisions;
+        decisions.reserve(eligibleTarget.size());
+        for (const auto cand : eligibleTarget) {
             if (cancelled(options_, statistics_, "mandatory_assignments")) break;
-            const auto lit = entry.lit;
-            if (!eligible(lit)) {
-                continue;
-            }
-            const auto dv = domValueOf(lit);
+            const auto dv = domValueOf(cand.lit);
             if (dv == false) {
-                emit({lit}, {}, "opposite-MA");
+                emit({cand.lit}, {}, "opposite-MA");
             } else if (!dv) {
-                decisions.push_back(lit);
+                decisions.push_back(cand);
             }
         }
         if (!satrar) {
@@ -492,7 +505,8 @@ std::vector<Alternative> SatRarEngine::run() {
                     sliceCutoff = true;
                     break;
                 }
-                const auto lit = decisions[i];
+                const auto cand = decisions[i];
+                const auto lit = cand.lit;
                 const bool replayRoot = tiered && !gatheringRoots && trial.empty();
                 if (trial.empty() && !replayRoot && options_.enableImplicationFilter && filtered.count(lit.raw()) != 0) {
                     ++statistics_.filtered;
@@ -512,7 +526,7 @@ std::vector<Alternative> SatRarEngine::run() {
                     trial.pop_back();
                     continue;
                 }
-                if (hasDomSimMask && trial.empty() && options_.sim->intersects(domSimMask, lit)) {
+                if (hasDomSimMask && trial.empty() && options_.sim->intersectsNode(domSimMask, cand.node, lit.inverted())) {
                     ++statistics_.simFiltered;
                     continue;
                 }

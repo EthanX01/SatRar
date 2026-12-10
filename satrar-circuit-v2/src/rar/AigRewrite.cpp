@@ -425,7 +425,7 @@ void AigRewrite::replaceUses(aig::NodeId source, aig::Literal replacement, aig::
     }
 }
 
-aig::Literal AigRewrite::appendAnd(aig::Literal a, aig::Literal b, bool* hitStrash) {
+aig::Literal AigRewrite::appendAnd(aig::Literal a, aig::Literal b, bool* hitStrash, aig::NodeId forbiddenStrash) {
     if (hitStrash) {
         *hitStrash = false;
     }
@@ -439,7 +439,8 @@ aig::Literal AigRewrite::appendAnd(aig::Literal a, aig::Literal b, bool* hitStra
         return a;
     }
     const auto pair = canonicalPair(a, b);
-    if (const auto existing = lookupStrash(pair.first, pair.second); existing != aig::kInvalidNodeId) {
+    if (const auto existing = lookupStrash(pair.first, pair.second);
+        existing != aig::kInvalidNodeId && existing != forbiddenStrash) {
         if (hitStrash) {
             *hitStrash = true;
         }
@@ -572,28 +573,30 @@ void AigRewrite::add(const Alternative& alternative) {
     }
 
     // Fallback for GateAlternative if enabled (conjunction/disjunction lowered to 2-input AND).
+    // Never strash-alias the target gate itself, because remove(target) is about to overwrite it.
     const auto& gate = std::get<GateAlternative>(alternative);
     const auto dom = gate.attachment.dominator;
+    const auto targetGate = gate.attachment.target.wire.destination;
     const bool isSa1 = gate.attachment.dominatorStuckAt == analysis::StuckAt::One;
     aig::Literal conj = aig::Literal(1);
     for (const auto lit : gate.conjunction) {
-        conj = appendAnd(conj, lit);
+        conj = appendAnd(conj, lit, nullptr, targetGate);
     }
     aig::Literal inner = conj;
     if (!gate.disjunction.empty()) {
         aig::Literal notDisj = aig::Literal(1);
         for (const auto lit : gate.disjunction) {
-            notDisj = appendAnd(notDisj, ~lit);
+            notDisj = appendAnd(notDisj, ~lit, nullptr, targetGate);
         }
-        inner = appendAnd(conj, ~notDisj);
+        inner = appendAnd(conj, ~notDisj, nullptr, targetGate);
     }
     const aig::Literal cond = ~inner;
     const auto domLit = aig::Literal::fromVariable(variable(dom));
     if (!isSa1) {
-        const auto wrapper = appendAnd(domLit, cond);
+        const auto wrapper = appendAnd(domLit, cond, nullptr, targetGate);
         replaceUses(dom, wrapper, driver(wrapper));
     } else {
-        const auto invWrapper = appendAnd(~domLit, cond);
+        const auto invWrapper = appendAnd(~domLit, cond, nullptr, targetGate);
         replaceUses(dom, ~invWrapper, driver(invWrapper));
     }
     drainPending();

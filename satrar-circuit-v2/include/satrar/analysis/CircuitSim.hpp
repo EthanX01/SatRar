@@ -39,6 +39,21 @@ public:
     /// Returns true iff there exists a simulated vector in `mask` where `lit` evaluates to true.
     [[nodiscard]] bool intersects(const Mask& mask, aig::Literal lit) const noexcept;
 
+    /// Fast pre-resolved variant avoiding repeated variable->NodeId lookup in tight inner loops.
+    [[nodiscard]] bool intersectsNode(const Mask& mask, aig::NodeId id, bool inverted) const noexcept {
+        if (id >= values_.size()) {
+            return false;
+        }
+        const auto& v = values_[id];
+        const std::uint64_t inv = inverted ? ~0ULL : 0ULL;
+        for (std::size_t w = 0; w < kWords; ++w) {
+            if ((mask[w] & (v[w] ^ inv)) != 0ULL) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Returns true iff `lit` evaluates to `true` on every vector in `mask` (never used as proof, only heuristic).
     [[nodiscard]] const Mask& nodeValue(aig::NodeId id) const noexcept { return values_[id]; }
 

@@ -77,7 +77,7 @@ struct OptimizeOptions {
     std::size_t threads = 1;
     /// Enable combinational 512-bit bit-parallel simulation pre-filter for sound 1-literal wire pruning.
     bool enableSimFilter = true;
-    /// Only reserve a zero-gain first-step move for hop-2 lookahead when it unlocks a single-use gate / MFFC >= 2.
+    /// Only reserve a zero-gain first-step move for hop-2 lookahead when direct removal, MFFC >= 4, or newlySingleUse >= 3.
     bool filterLowYieldZeroLookahead = false;
     /// Under Lookahead2, skip hop-2 expansion whenever hop-1 already found a positive-gain move (commit greedily).
     bool greedyOnPositive = false;

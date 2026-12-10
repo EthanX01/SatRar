@@ -102,7 +102,8 @@ private:
     void enqueue(aig::NodeId id);
     void drop(aig::NodeId id);
     void replaceUses(aig::NodeId source, aig::Literal replacement, aig::NodeId excludedConsumer = aig::kInvalidNodeId);
-    [[nodiscard]] aig::Literal appendAnd(aig::Literal a, aig::Literal b, bool* hitStrash = nullptr);
+    [[nodiscard]] aig::Literal appendAnd(aig::Literal a, aig::Literal b, bool* hitStrash = nullptr,
+                                         aig::NodeId forbiddenStrash = aig::kInvalidNodeId);
     void updateInputs(aig::NodeId id, aig::Literal a, aig::Literal b);
     void fold(aig::NodeId id);
     void drainPending();
