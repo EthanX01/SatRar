@@ -81,6 +81,8 @@ struct OptimizeOptions {
     bool filterLowYieldZeroLookahead = false;
     /// Under Lookahead2, skip hop-2 expansion whenever hop-1 already found a positive-gain move (commit greedily).
     bool greedyOnPositive = false;
+    /// Bounded 512-bit sim-filtered 2-literal GateAlternative probes on high-MFFC (releaseHint >= 2) pins (0 disables).
+    std::size_t maxPairProbes = 0;
     std::uint32_t seed = 1;
     std::size_t maxAlternatives = 4;
     std::size_t maxTrials = 2000;

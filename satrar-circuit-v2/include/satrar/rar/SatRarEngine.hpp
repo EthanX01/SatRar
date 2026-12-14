@@ -54,6 +54,9 @@ struct SatRarOptions {
     std::optional<TieredGateSearch> tieredGateSearch;
     /// Optional read-only combinational bit-parallel simulator for sound 1-literal wire trial pruning.
     const analysis::CircuitSim* sim = nullptr;
+    /// Bounded 2-literal GateAlternative probes per (dominator, polarity) in SrarWire mode (0 disables).
+    /// Uses 512-bit CircuitSim pair mask `domSimMask & val(l1) & val(l2) == 0` as a sound pre-filter.
+    std::size_t maxPairProbes = 0;
 };
 
 struct RedundancyEvent {
@@ -76,6 +79,8 @@ struct SatRarStatistics {
     std::size_t subProbes = 0;
     std::size_t subReductions = 0;
     std::size_t subCandidates = 0;
+    std::size_t pairProbes = 0;
+    std::size_t pairCandidates = 0;
     unsigned maxDepth = 0;
     std::string limitStep;
     std::string limitScope;

@@ -615,6 +615,115 @@ std::vector<Alternative> SatRarEngine::run() {
             statistics_.shallowTrials += statistics_.trials - firstTrial;
             statistics_.shallowCutoffs += sliceCutoff;
         }
+        // Bounded 512-bit sim-filtered 2-literal GateAlternative probe in SrarWire mode (keeps sim filter ON).
+        if (!gateMode && depth == 0 && !baseDead && options_.maxPairProbes > 0 && hasDomSimMask &&
+            !statistics_.limitReached && decisions.size() >= 2 && !cancelled(options_, statistics_, "pair_probe")) {
+            struct RankedLit {
+                EligibleLit cand;
+                std::uint32_t pop;
+            };
+            std::vector<RankedLit> pool;
+            pool.reserve(decisions.size());
+            for (const auto cand : decisions) {
+                const auto raw = cand.lit.raw();
+                const std::uint64_t wireKey =
+                    (static_cast<std::uint64_t>(dom) << 33u) |
+                    (static_cast<std::uint64_t>(domStuck == analysis::StuckAt::One ? 1u : 0u) << 32u) |
+                    static_cast<std::uint64_t>(raw);
+                if (seenWire.count(wireKey) != 0) {
+                    continue;
+                }
+                if (prop.value(cand.lit).has_value()) {
+                    continue;
+                }
+                const auto pop = options_.sim->intersectionPopcount(domSimMask, cand.node, cand.lit.inverted());
+                pool.push_back({cand, pop});
+            }
+            constexpr std::size_t kPairPoolCap = 40;
+            if (pool.size() > kPairPoolCap) {
+                std::nth_element(pool.begin(), pool.begin() + static_cast<std::ptrdiff_t>(kPairPoolCap), pool.end(),
+                                 [](const RankedLit& a, const RankedLit& b) {
+                                     return a.pop != b.pop ? a.pop < b.pop : a.cand.lit.raw() < b.cand.lit.raw();
+                                 });
+                pool.resize(kPairPoolCap);
+            }
+            std::sort(pool.begin(), pool.end(), [](const RankedLit& a, const RankedLit& b) {
+                return a.pop != b.pop ? a.pop < b.pop : a.cand.lit.raw() < b.cand.lit.raw();
+            });
+            struct PairCand {
+                std::size_t a;
+                std::size_t b;
+                std::uint32_t score;
+            };
+            std::vector<PairCand> pairs;
+            pairs.reserve(64);
+            for (std::size_t a = 0; a < pool.size(); ++a) {
+                const auto& ca = pool[a].cand;
+                for (std::size_t b = a + 1; b < pool.size(); ++b) {
+                    const auto& cb = pool[b].cand;
+                    if (ca.lit.variable() == cb.lit.variable()) {
+                        continue;
+                    }
+                    if (!options_.sim->intersectsPair(domSimMask, ca.node, ca.lit.inverted(), cb.node, cb.lit.inverted())) {
+                        pairs.push_back({a, b, pool[a].pop + pool[b].pop});
+                    }
+                }
+            }
+            if (pairs.size() > options_.maxPairProbes) {
+                std::nth_element(pairs.begin(), pairs.begin() + static_cast<std::ptrdiff_t>(options_.maxPairProbes),
+                                 pairs.end(), [](const PairCand& x, const PairCand& y) { return x.score < y.score; });
+                pairs.resize(options_.maxPairProbes);
+            }
+            std::sort(pairs.begin(), pairs.end(), [](const PairCand& x, const PairCand& y) { return x.score < y.score; });
+            for (const auto& pc : pairs) {
+                if (baseDead || statistics_.limitReached || cancelled(options_, statistics_, "pair_probe")) {
+                    break;
+                }
+                if (!consumeTrial(options_, statistics_, "pair_probe")) {
+                    break;
+                }
+                ++statistics_.pairProbes;
+                const auto la = pool[pc.a].cand.lit;
+                const auto lb = pool[pc.b].cand.lit;
+                const auto mark = prop.contextLevel();
+                prop.newContextLevel();
+                bool conflicted = false;
+                if (!prop.pushAssumption(la)) {
+                    conflicted = true;
+                } else {
+                    const auto vb = prop.value(lb);
+                    if (vb == false) {
+                        auto sup = prop.decisionSupport(~lb).roots;
+                        if (std::find(sup.begin(), sup.end(), la) != sup.end()) {
+                            if (emit({la, lb}, {}, "Pair-Probe")) {
+                                ++statistics_.pairCandidates;
+                            }
+                        } else {
+                            emit({lb}, {}, "Pair-Probe");
+                        }
+                    } else if (!vb && !prop.pushAssumption(lb)) {
+                        conflicted = true;
+                    }
+                }
+                if (conflicted) {
+                    const auto conflictRoots = prop.explainConflict().roots;
+                    const bool hasA = std::find(conflictRoots.begin(), conflictRoots.end(), la) != conflictRoots.end();
+                    const bool hasB = std::find(conflictRoots.begin(), conflictRoots.end(), lb) != conflictRoots.end();
+                    if (!hasA && !hasB) {
+                        baseDead = true;
+                        ++statistics_.redundantDominators;
+                        statistics_.redundancy.push_back({RedundancyEvent::Kind::Dominator, dom});
+                    } else if (hasA && hasB) {
+                        if (emit({la, lb}, {}, "Pair-Probe")) {
+                            ++statistics_.pairCandidates;
+                        }
+                    } else {
+                        emit({hasA ? la : lb}, {}, "Pair-Probe");
+                    }
+                }
+                prop.cancelToContextLevel(mark);
+            }
+        }
         if (tiered && maxDepth > 1 && !rootsForDepthTwo.empty() && !baseDead && !statistics_.limitReached) {
             const auto bestSince = [&](std::size_t from, int initial) {
                 for (std::size_t index = from; index < results.size(); ++index) {

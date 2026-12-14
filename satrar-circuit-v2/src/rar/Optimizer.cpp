@@ -541,6 +541,9 @@ struct Metrics {
     std::size_t previewCycleRejected = 0;
     std::size_t commitStrashHits = 0;
     std::size_t commitAssocStrashHits = 0;
+    std::size_t pairProbes = 0;
+    std::size_t pairFound = 0;
+    std::size_t pairCommitted = 0;
 };
 
 struct SearchResult {
@@ -616,6 +619,8 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
             std::size_t previewStrashHits = 0;
             std::size_t previewAssocStrashHits = 0;
             std::size_t previewCycleRejected = 0;
+            std::size_t pairProbes = 0;
+            std::size_t pairFound = 0;
         };
         std::vector<PinOut> perPin(pins.size());
         std::vector<WorkerMetrics> wm(desiredWorkers);
@@ -638,7 +643,11 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                 }
                 const auto inputs = revision.circuit().nodes()[id].inputLiterals();
                 if (pin >= inputs.size() || inputs[pin].isConstant()) continue;
-                const auto hint = allowLateDeep ? releaseHint(revision, inputs[pin]) : 0;
+                const auto hint = (allowLateDeep || options.maxPairProbes > 0) ? releaseHint(revision, inputs[pin]) : 0;
+                const auto otherHint =
+                    (options.maxPairProbes > 0 && inputs.size() == 2 && !inputs[1 - pin].isConstant())
+                        ? releaseHint(revision, inputs[1 - pin])
+                        : 0;
                 std::ostringstream candStream;
                 for (const auto stuck : {analysis::StuckAt::Zero, analysis::StuckAt::One}) {
                     if (Clock::now() >= deadline) break;
@@ -701,6 +710,12 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                     };
                     auto search = searchOptions(options, queryDeadline);
                     search.sim = simPtr;
+                    if (options.maxPairProbes > 0 && hop == 1) {
+                        const int effRelease = hint + (stuck == analysis::StuckAt::Zero ? otherHint : 0);
+                        if (effRelease >= 2) {
+                            search.maxPairProbes = options.maxPairProbes;
+                        }
+                    }
                     const bool useFullDual =
                         revision.aigMode ? options.dualDominatorPolarity
                                          : (fullDualPolarity || (options.dualDominatorPolarity && hint >= 3));
@@ -715,6 +730,8 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                         local.projection += s.profileProjection;
                         local.setup += s.profileSetup;
                         local.simFiltered += s.simFiltered;
+                        local.pairProbes += s.pairProbes;
+                        local.pairFound += s.pairCandidates;
                         const auto& fp = slot.context.profile();
                         local.projectionBuilds += fp.projections;
                         local.projectionCacheHits += fp.projectionCacheHits;
@@ -760,7 +777,10 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                         const bool directRemoval =
                             std::holds_alternative<WireAlternative>(alternative) &&
                             attachment(alternative).evidence == "RedundantTarget";
-                        if (!directRemoval && !keepAlternative(alternative, options.alternatives)) continue;
+                        const bool pairProbe =
+                            std::holds_alternative<GateAlternative>(alternative) &&
+                            attachment(alternative).evidence == "Pair-Probe";
+                        if (!directRemoval && !pairProbe && !keepAlternative(alternative, options.alternatives)) continue;
                         const bool wire = std::holds_alternative<WireAlternative>(alternative);
                         auto& kept = wire ? wireKept : gateKept;
                         if (!rankAlternatives && kept >= options.maxAlternatives) continue;
@@ -768,7 +788,8 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                         auto keyText = canonicalKey(revision.circuit(), alternative);
                         const auto& estimate = preview(alternative, keyText);
                         if (!estimate.valid) continue;
-                        const auto* stage = directRemoval ? "direct" : lateL1Used ? "l1" : "full";
+                        if (pairProbe && estimate.gain <= 0) continue;
+                        const auto* stage = directRemoval ? "direct" : pairProbe ? "pair" : lateL1Used ? "l1" : "full";
                         scored.push_back({&alternative, std::move(keyText), &estimate, directRemoval, stage});
                         ++kept;
                     }
@@ -843,6 +864,8 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
             metrics.previewStrashHits += m.previewStrashHits;
             metrics.previewAssocStrashHits += m.previewAssocStrashHits;
             metrics.previewCycleRejected += m.previewCycleRejected;
+            metrics.pairProbes += m.pairProbes;
+            metrics.pairFound += m.pairFound;
         }
         const double wallPreview = workerPreviewSum / static_cast<double>(desiredWorkers);
         metrics.preview += wallPreview;
@@ -878,7 +901,11 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
         if (id == aig::kInvalidNodeId || !revision.circuit().nodes()[id].isLogic() || !revision.live(id)) continue;
         const auto inputs = revision.circuit().nodes()[id].inputLiterals();
         if (pin >= inputs.size() || inputs[pin].isConstant()) continue;
-        const auto hint = (tiered || allowLateDeep) ? releaseHint(revision, inputs[pin]) : 0;
+        const auto hint = (tiered || allowLateDeep || options.maxPairProbes > 0) ? releaseHint(revision, inputs[pin]) : 0;
+        const auto otherHint =
+            (options.maxPairProbes > 0 && inputs.size() == 2 && !inputs[1 - pin].isConstant())
+                ? releaseHint(revision, inputs[1 - pin])
+                : 0;
         for (const auto stuck : {analysis::StuckAt::Zero, analysis::StuckAt::One}) {
             if (Clock::now() >= deadline) break;
             // On a 2-input AND with non-constant inputs, pin 0 sa0 and pin 1 sa0 are identical.
@@ -939,6 +966,12 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
             };
             auto search = searchOptions(options, queryDeadline);
             search.sim = simPtr;
+            if (options.maxPairProbes > 0 && hop == 1) {
+                const int effRelease = hint + (stuck == analysis::StuckAt::Zero ? otherHint : 0);
+                if (effRelease >= 2) {
+                    search.maxPairProbes = options.maxPairProbes;
+                }
+            }
             const bool useFullDual =
                 revision.aigMode ? options.dualDominatorPolarity
                                  : (fullDualPolarity || (options.dualDominatorPolarity && hint >= 3));
@@ -1025,6 +1058,8 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                 metrics.projection += s.profileProjection;
                 metrics.setup += s.profileSetup;
                 metrics.simFiltered += s.simFiltered;
+                metrics.pairProbes += s.pairProbes;
+                metrics.pairFound += s.pairCandidates;
                 const auto& fp = primaryContext.profile();
                 metrics.projectionBuilds += fp.projections;
                 metrics.projectionCacheHits += fp.projectionCacheHits;
@@ -1095,7 +1130,10 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                 const bool directRemoval =
                     std::holds_alternative<WireAlternative>(alternative) &&
                     attachment(alternative).evidence == "RedundantTarget";
-                if (!directRemoval && !keepAlternative(alternative, options.alternatives)) continue;
+                const bool pairProbe =
+                    std::holds_alternative<GateAlternative>(alternative) &&
+                    attachment(alternative).evidence == "Pair-Probe";
+                if (!directRemoval && !pairProbe && !keepAlternative(alternative, options.alternatives)) continue;
                 const bool wire = std::holds_alternative<WireAlternative>(alternative);
                 auto& kept = wire ? wireKept : gateKept;
                 if (!rankAlternatives && kept >= options.maxAlternatives) continue;
@@ -1103,9 +1141,10 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                 auto keyText = canonicalKey(revision.circuit(), alternative);
                 const auto& estimate = preview(alternative, keyText);
                 if (!estimate.valid) continue;
+                if (pairProbe && estimate.gain <= 0) continue;
                 const bool deep = !lateL1Used && !lateSubUsed &&
                                   std::binary_search(stats.deepAlternativeIndices.begin(), stats.deepAlternativeIndices.end(), i);
-                const auto* stage = directRemoval ? "direct" : lateL1Used ? "l1" : lateSubUsed ? "sub" : deep ? "deep" : tiered ? "shallow" : "full";
+                const auto* stage = directRemoval ? "direct" : pairProbe ? "pair" : lateL1Used ? "l1" : lateSubUsed ? "sub" : deep ? "deep" : tiered ? "shallow" : "full";
                 scored.push_back({&alternative, std::move(keyText), &estimate, directRemoval, stage});
                 ++kept;
             }
@@ -2141,6 +2180,9 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
                 metrics.sa1Committed += (attachment(path.first->alternative).dominatorStuckAt == analysis::StuckAt::One);
                 metrics.commitStrashHits += (path.first->strashHits > 0);
                 metrics.commitAssocStrashHits += (path.first->assocStrashHits > 0);
+                metrics.pairCommitted +=
+                    (std::holds_alternative<GateAlternative>(path.first->alternative) &&
+                     attachment(path.first->alternative).evidence == "Pair-Probe");
                 if (path.second) {
                     metrics.directRedundancyCommitted += path.second->directRemoval;
                     metrics.zeroWrapperCommitted += (path.second->addedGates == 0);
@@ -2148,6 +2190,9 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
                         (attachment(path.second->alternative).dominatorStuckAt == analysis::StuckAt::One);
                     metrics.commitStrashHits += (path.second->strashHits > 0);
                     metrics.commitAssocStrashHits += (path.second->assocStrashHits > 0);
+                    metrics.pairCommitted +=
+                        (std::holds_alternative<GateAlternative>(path.second->alternative) &&
+                         attachment(path.second->alternative).evidence == "Pair-Probe");
                 }
             };
             if (options.checkpointEveryCommits == 1) {
@@ -2359,7 +2404,10 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
         << " commit_strash_hits=" << metrics.commitStrashHits
         << " commit_assoc_strash_hits=" << metrics.commitAssocStrashHits
         << " direct_red_found=" << metrics.directRedundancyFound
-        << " direct_red_committed=" << metrics.directRedundancyCommitted << '\n';
+        << " direct_red_committed=" << metrics.directRedundancyCommitted
+        << " pair_probes=" << metrics.pairProbes
+        << " pair_found=" << metrics.pairFound
+        << " pair_committed=" << metrics.pairCommitted << '\n';
     return summary;
 }
 
@@ -2461,6 +2509,8 @@ int runOptimizeCommand(int argc, char** argv) {
             options.filterLowYieldZeroLookahead = false;
         } else if (flag == "--greedy-on-positive") {
             options.greedyOnPositive = true;
+        } else if (flag == "--max-pair-probes") {
+            options.maxPairProbes = std::stoull(need());
         } else if (flag == "--max-commits" || flag == "--defer-rounds") options.maxCommits = std::stoull(need());
         else if (flag == "--checkpoint-every") options.checkpointEveryCommits = std::stoull(need());
         else if (flag == "--checkpoint-interval-seconds") options.checkpointIntervalSeconds = std::stod(need());

@@ -54,6 +54,38 @@ public:
         return false;
     }
 
+    /// Count simulated vectors in `mask` where `(id, inverted)` evaluates to true.
+    [[nodiscard]] std::uint32_t intersectionPopcount(const Mask& mask, aig::NodeId id, bool inverted) const noexcept {
+        if (id >= values_.size()) {
+            return 0u;
+        }
+        const auto& v = values_[id];
+        const std::uint64_t inv = inverted ? ~0ULL : 0ULL;
+        std::uint32_t count = 0u;
+        for (std::size_t w = 0; w < kWords; ++w) {
+            count += static_cast<std::uint32_t>(__builtin_popcountll(mask[w] & (v[w] ^ inv)));
+        }
+        return count;
+    }
+
+    /// Sound 2-literal reject filter: returns true iff a simulated vector in `mask` satisfies BOTH literals.
+    [[nodiscard]] bool intersectsPair(const Mask& mask, aig::NodeId id1, bool inv1,
+                                      aig::NodeId id2, bool inv2) const noexcept {
+        if (id1 >= values_.size() || id2 >= values_.size()) {
+            return false;
+        }
+        const auto& v1 = values_[id1];
+        const auto& v2 = values_[id2];
+        const std::uint64_t m1 = inv1 ? ~0ULL : 0ULL;
+        const std::uint64_t m2 = inv2 ? ~0ULL : 0ULL;
+        for (std::size_t w = 0; w < kWords; ++w) {
+            if ((mask[w] & (v1[w] ^ m1) & (v2[w] ^ m2)) != 0ULL) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Returns true iff `lit` evaluates to `true` on every vector in `mask` (never used as proof, only heuristic).
     [[nodiscard]] const Mask& nodeValue(aig::NodeId id) const noexcept { return values_[id]; }
 
