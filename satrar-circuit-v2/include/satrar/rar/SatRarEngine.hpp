@@ -57,6 +57,8 @@ struct SatRarOptions {
     /// Bounded 2-literal GateAlternative probes per (dominator, polarity) in SrarWire mode (0 disables).
     /// Uses 512-bit CircuitSim pair mask `domSimMask & val(l1) & val(l2) == 0` as a sound pre-filter.
     std::size_t maxPairProbes = 0;
+    /// Harvest up to 2 partial PI witness assignments per run() from non-conflicting BCP probes into CexPatternBank.
+    bool collectCex = false;
 };
 
 struct RedundancyEvent {
@@ -97,6 +99,8 @@ struct SatRarStatistics {
     std::vector<std::size_t> deepAlternativeIndices;
     std::size_t incidentGateVisits = 0;
     std::size_t learnedClauseVisits = 0;
+    /// Partial PI assignments harvested from non-conflicting BCP probes for CEX-guided simulation refinement.
+    std::vector<std::vector<std::pair<std::uint32_t, bool>>> cexSamples;
 };
 
 [[nodiscard]] std::string canonicalKey(const aig::Circuit& circuit, const Alternative& alternative);

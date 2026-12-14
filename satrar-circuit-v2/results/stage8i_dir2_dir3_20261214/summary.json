@@ -1,0 +1,423 @@
+[
+  {
+    "circuit": "b17",
+    "orig_aig": 27567,
+    "start_and": 18645,
+    "best_and": 18589,
+    "best_lev": 98,
+    "best_latches": 1415,
+    "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage8i_dir2_dir3_20261214/b17/b17_stage8i_best.aag",
+    "budget_s": 420,
+    "elapsed_s": 358.37,
+    "final_cec_s": 3.23,
+    "delta_vs_start": -56,
+    "reduction_vs_orig_pct": 32.57,
+    "final_cec_ok": true,
+    "generations": [
+      {
+        "gen": 1,
+        "elapsed_s": 131.61,
+        "gen_start_and": 18645,
+        "gen_end_best_and": 18629,
+        "gen_delta": 16,
+        "events": [
+          {
+            "step": "rrr_multi_X1_Z0",
+            "rrr_and": 18638,
+            "rrr_s": 58.15,
+            "srar_and": 18635,
+            "srar_delta": 3,
+            "srar_s": 12.59,
+            "pol_and": 18633,
+            "pol_lev": 96,
+            "pol_s": 2.73,
+            "cec_ok": true,
+            "best_and": 18633,
+            "hist_line": "gain_histogram preview_pos=6 preview_zero=159490 preview_neg=3384 preview_strash_hits=2289 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=293374 pair_found=20153 pair_committed=1 cex_harvested=10035 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "mt_win_exact",
+            "kick_and": 18633,
+            "col_and": 18633,
+            "srar_and": 18632,
+            "srar_delta": 1,
+            "srar_s": 13.61,
+            "pol_and": 18632,
+            "pol_lev": 96,
+            "cec_ok": true,
+            "best_and": 18632,
+            "hist_line": "gain_histogram preview_pos=1 preview_zero=160068 preview_neg=3356 preview_strash_hits=2259 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=346856 pair_found=20038 pair_committed=1 cex_harvested=10007 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "egraph_dist",
+            "kick_and": 19046,
+            "col_and": 18639,
+            "srar_and": 18638,
+            "srar_delta": 1,
+            "srar_s": 13.6,
+            "pol_and": 18633,
+            "pol_lev": 96,
+            "cec_ok": true,
+            "best_and": 18632,
+            "hist_line": "gain_histogram preview_pos=1 preview_zero=159123 preview_neg=3300 preview_strash_hits=2663 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=353824 pair_found=20760 pair_committed=0 cex_harvested=9998 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "choice_if4_a",
+            "parents": 6,
+            "choice_and": 18631,
+            "srar_and": 18629,
+            "pol_and": 18629,
+            "cec_ok": true,
+            "best_and": 18629,
+            "hist_line": "gain_histogram preview_pos=6 preview_zero=161174 preview_neg=3365 preview_strash_hits=2164 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=317312 pair_found=19775 pair_committed=1 cex_harvested=10028 batch_rounds=0 batch_extra_commits=0"
+          }
+        ]
+      },
+      {
+        "gen": 2,
+        "elapsed_s": 231.67,
+        "gen_start_and": 18629,
+        "gen_end_best_and": 18616,
+        "gen_delta": 13,
+        "events": [
+          {
+            "step": "rrr_deepsyn_Y2_Z1",
+            "rrr_and": 18617,
+            "rrr_s": 55.75,
+            "srar_and": 18616,
+            "srar_delta": 1,
+            "srar_s": 12.99,
+            "pol_and": 18616,
+            "pol_lev": 98,
+            "pol_s": 2.73,
+            "cec_ok": true,
+            "best_and": 18616,
+            "hist_line": "gain_histogram preview_pos=1 preview_zero=158330 preview_neg=3578 preview_strash_hits=2087 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=301269 pair_found=19816 pair_committed=1 cex_harvested=10007 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "mt_win_exact",
+            "kick_and": 18616,
+            "col_and": 18616,
+            "srar_and": 18616,
+            "srar_delta": 0,
+            "srar_s": 6.7,
+            "pol_and": 18616,
+            "pol_lev": 98,
+            "cec_ok": true,
+            "best_and": 18616,
+            "hist_line": "gain_histogram preview_pos=0 preview_zero=79668 preview_neg=1724 preview_strash_hits=1073 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=149509 pair_found=9971 pair_committed=0 cex_harvested=5005 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "egraph_dist",
+            "kick_and": 19021,
+            "col_and": 18618,
+            "srar_and": 18618,
+            "srar_delta": 0,
+            "srar_s": 6.97,
+            "pol_and": 18616,
+            "pol_lev": 98,
+            "cec_ok": true,
+            "best_and": 18616,
+            "hist_line": "gain_histogram preview_pos=0 preview_zero=79451 preview_neg=1655 preview_strash_hits=1334 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=153346 pair_found=10408 pair_committed=0 cex_harvested=5007 batch_rounds=0 batch_extra_commits=0"
+          }
+        ]
+      },
+      {
+        "gen": 3,
+        "elapsed_s": 355.12,
+        "gen_start_and": 18616,
+        "gen_end_best_and": 18589,
+        "gen_delta": 27,
+        "events": [
+          {
+            "step": "rrr_transtoch_Y1_Z0",
+            "rrr_and": 18602,
+            "rrr_s": 79.17,
+            "srar_and": 18589,
+            "srar_delta": 13,
+            "srar_s": 13.13,
+            "pol_and": 18589,
+            "pol_lev": 98,
+            "pol_s": 2.76,
+            "cec_ok": true,
+            "best_and": 18589,
+            "hist_line": "gain_histogram preview_pos=98 preview_zero=157302 preview_neg=3530 preview_strash_hits=2032 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=2 direct_red_committed=2 pair_probes=291800 pair_found=20256 pair_committed=0 cex_harvested=10056 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "mt_win_exact",
+            "kick_and": 18589,
+            "col_and": 18589,
+            "srar_and": 18589,
+            "srar_delta": 0,
+            "srar_s": 6.63,
+            "pol_and": 18589,
+            "pol_lev": 98,
+            "cec_ok": true,
+            "best_and": 18589,
+            "hist_line": "gain_histogram preview_pos=0 preview_zero=78619 preview_neg=1806 preview_strash_hits=1024 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=151750 pair_found=10263 pair_committed=0 cex_harvested=4980 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "egraph_dist",
+            "kick_and": 19007,
+            "col_and": 18592,
+            "srar_and": 18592,
+            "srar_delta": 0,
+            "srar_s": 6.87,
+            "pol_and": 18589,
+            "pol_lev": 98,
+            "cec_ok": true,
+            "best_and": 18589,
+            "hist_line": "gain_histogram preview_pos=0 preview_zero=78584 preview_neg=1685 preview_strash_hits=1236 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=177609 pair_found=10492 pair_committed=0 cex_harvested=4988 batch_rounds=0 batch_extra_commits=0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "circuit": "b18",
+    "orig_aig": 81710,
+    "start_and": 51341,
+    "best_and": 51121,
+    "best_lev": 130,
+    "best_latches": 3320,
+    "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage8i_dir2_dir3_20261214/b18/b18_stage8i_best.aag",
+    "budget_s": 660,
+    "elapsed_s": 628.25,
+    "final_cec_s": 21.98,
+    "delta_vs_start": -220,
+    "reduction_vs_orig_pct": 37.44,
+    "final_cec_ok": true,
+    "generations": [
+      {
+        "gen": 1,
+        "elapsed_s": 316.5,
+        "gen_start_and": 51341,
+        "gen_end_best_and": 51247,
+        "gen_delta": 94,
+        "events": [
+          {
+            "step": "rrr_multi_X1_Z0",
+            "rrr_and": 51312,
+            "rrr_s": 112.19,
+            "srar_and": 51308,
+            "srar_delta": 4,
+            "srar_s": 45.02,
+            "pol_and": 51306,
+            "pol_lev": 130,
+            "pol_s": 7.77,
+            "cec_ok": true,
+            "best_and": 51306,
+            "hist_line": "gain_histogram preview_pos=6 preview_zero=387686 preview_neg=4753 preview_strash_hits=6153 preview_assoc_strash_hits=2 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=2 direct_red_found=0 direct_red_committed=0 pair_probes=1002546 pair_found=45755 pair_committed=1 cex_harvested=25651 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "egraph_dist",
+            "kick_and": 52595,
+            "col_and": 51284,
+            "srar_and": 51284,
+            "srar_delta": 0,
+            "srar_s": 22.91,
+            "pol_and": 51282,
+            "pol_lev": 130,
+            "cec_ok": true,
+            "best_and": 51282,
+            "hist_line": "gain_histogram preview_pos=0 preview_zero=203877 preview_neg=2340 preview_strash_hits=3176 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=499791 pair_found=22878 pair_committed=0 cex_harvested=13671 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "mt_win_exact",
+            "kick_and": 51285,
+            "col_and": 51285,
+            "srar_and": 51285,
+            "srar_delta": 0,
+            "srar_s": 22.5,
+            "pol_and": 51282,
+            "pol_lev": 130,
+            "cec_ok": true,
+            "best_and": 51282,
+            "hist_line": "gain_histogram preview_pos=0 preview_zero=206426 preview_neg=2398 preview_strash_hits=3223 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=498776 pair_found=23282 pair_committed=0 cex_harvested=13640 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "choice_if4_a",
+            "parents": 6,
+            "choice_and": 51256,
+            "srar_and": 51251,
+            "pol_and": 51247,
+            "cec_ok": true,
+            "best_and": 51247,
+            "hist_line": "gain_histogram preview_pos=10 preview_zero=416997 preview_neg=4461 preview_strash_hits=6532 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=2 commit_assoc_strash_hits=0 direct_red_found=1 direct_red_committed=1 pair_probes=995426 pair_found=47099 pair_committed=1 cex_harvested=27309 batch_rounds=0 batch_extra_commits=0"
+          }
+        ]
+      },
+      {
+        "gen": 2,
+        "elapsed_s": 606.24,
+        "gen_start_and": 51247,
+        "gen_end_best_and": 51121,
+        "gen_delta": 126,
+        "events": [
+          {
+            "step": "rrr_deepsyn_Y2_Z1",
+            "rrr_and": 51139,
+            "rrr_s": 98.94,
+            "srar_and": 51139,
+            "srar_delta": 0,
+            "srar_s": 22.67,
+            "pol_and": 51138,
+            "pol_lev": 130,
+            "pol_s": 7.69,
+            "cec_ok": true,
+            "best_and": 51138,
+            "hist_line": "gain_histogram preview_pos=0 preview_zero=203408 preview_neg=2271 preview_strash_hits=3153 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=503550 pair_found=23440 pair_committed=0 cex_harvested=13623 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "mt_win_exact",
+            "kick_and": 51130,
+            "col_and": 51130,
+            "srar_and": 51126,
+            "srar_delta": 4,
+            "srar_s": 45.16,
+            "pol_and": 51123,
+            "pol_lev": 130,
+            "cec_ok": true,
+            "best_and": 51123,
+            "hist_line": "gain_histogram preview_pos=9 preview_zero=402814 preview_neg=4456 preview_strash_hits=6502 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=1017266 pair_found=45269 pair_committed=0 cex_harvested=26873 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "egraph_dist",
+            "kick_and": 52435,
+            "col_and": 51139,
+            "srar_and": 51137,
+            "srar_delta": 2,
+            "srar_s": 45.17,
+            "pol_and": 51135,
+            "pol_lev": 130,
+            "cec_ok": true,
+            "best_and": 51123,
+            "hist_line": "gain_histogram preview_pos=3 preview_zero=388935 preview_neg=4404 preview_strash_hits=6505 preview_assoc_strash_hits=1 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=1 direct_red_found=0 direct_red_committed=0 pair_probes=992699 pair_found=46735 pair_committed=1 cex_harvested=25952 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "choice_if4_a",
+            "parents": 6,
+            "choice_and": 51123,
+            "srar_and": 51121,
+            "pol_and": 51121,
+            "cec_ok": true,
+            "best_and": 51121,
+            "hist_line": "gain_histogram preview_pos=4 preview_zero=80515 preview_neg=1720 preview_strash_hits=2276 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=319532 pair_found=16653 pair_committed=0 cex_harvested=4337 batch_rounds=0 batch_extra_commits=0"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "circuit": "b19",
+    "orig_aig": 163520,
+    "start_and": 102786,
+    "best_and": 102272,
+    "best_lev": 135,
+    "best_latches": 6642,
+    "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage8i_dir2_dir3_20261214/b19/b19_stage8i_best.aag",
+    "budget_s": 960,
+    "elapsed_s": 922.33,
+    "final_cec_s": 68.17,
+    "delta_vs_start": -514,
+    "reduction_vs_orig_pct": 37.46,
+    "final_cec_ok": true,
+    "generations": [
+      {
+        "gen": 1,
+        "elapsed_s": 572.99,
+        "gen_start_and": 102786,
+        "gen_end_best_and": 102535,
+        "gen_delta": 251,
+        "events": [
+          {
+            "step": "rrr_multi_X1_Z0",
+            "rrr_and": 102661,
+            "rrr_s": 140.85,
+            "srar_and": 102645,
+            "srar_delta": 16,
+            "srar_s": 65.05,
+            "pol_and": 102640,
+            "pol_lev": 116,
+            "pol_s": 21.28,
+            "cec_ok": true,
+            "best_and": 102640,
+            "hist_line": "gain_histogram preview_pos=52 preview_zero=552744 preview_neg=9432 preview_strash_hits=11250 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=3 commit_assoc_strash_hits=0 direct_red_found=1 direct_red_committed=1 pair_probes=1419589 pair_found=78534 pair_committed=4 cex_harvested=34529 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "mt_win_exact",
+            "kick_and": 102603,
+            "col_and": 102600,
+            "srar_and": 102591,
+            "srar_delta": 9,
+            "srar_s": 65.04,
+            "pol_and": 102587,
+            "pol_lev": 116,
+            "cec_ok": true,
+            "best_and": 102587,
+            "hist_line": "gain_histogram preview_pos=14 preview_zero=581867 preview_neg=10052 preview_strash_hits=11628 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=2 commit_assoc_strash_hits=0 direct_red_found=1 direct_red_committed=1 pair_probes=1491658 pair_found=83817 pair_committed=1 cex_harvested=35567 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "egraph_dist",
+            "kick_and": 106401,
+            "col_and": 102620,
+            "srar_and": 102603,
+            "srar_delta": 17,
+            "srar_s": 65.26,
+            "pol_and": 102591,
+            "pol_lev": 116,
+            "cec_ok": true,
+            "best_and": 102587,
+            "hist_line": "gain_histogram preview_pos=61 preview_zero=560992 preview_neg=9764 preview_strash_hits=10786 preview_assoc_strash_hits=2 preview_cycle_rejected=0 commit_strash_hits=2 commit_assoc_strash_hits=2 direct_red_found=1 direct_red_committed=1 pair_probes=1427777 pair_found=79258 pair_committed=3 cex_harvested=34784 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "choice_if4_a",
+            "parents": 6,
+            "choice_and": 102550,
+            "srar_and": 102538,
+            "pol_and": 102535,
+            "cec_ok": true,
+            "best_and": 102535,
+            "hist_line": "gain_histogram preview_pos=25 preview_zero=545788 preview_neg=9190 preview_strash_hits=10427 preview_assoc_strash_hits=2 preview_cycle_rejected=0 commit_strash_hits=4 commit_assoc_strash_hits=2 direct_red_found=0 direct_red_committed=0 pair_probes=1295564 pair_found=74585 pair_committed=2 cex_harvested=33617 batch_rounds=0 batch_extra_commits=0"
+          }
+        ]
+      },
+      {
+        "gen": 2,
+        "elapsed_s": 854.1,
+        "gen_start_and": 102535,
+        "gen_end_best_and": 102272,
+        "gen_delta": 263,
+        "events": [
+          {
+            "step": "rrr_deepsyn_Y2_Z1",
+            "rrr_and": 102339,
+            "rrr_s": 141.56,
+            "srar_and": 102329,
+            "srar_delta": 10,
+            "srar_s": 65.33,
+            "pol_and": 102322,
+            "pol_lev": 125,
+            "pol_s": 20.32,
+            "cec_ok": true,
+            "best_and": 102322,
+            "hist_line": "gain_histogram preview_pos=38 preview_zero=588119 preview_neg=10295 preview_strash_hits=12167 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=3 commit_assoc_strash_hits=0 direct_red_found=1 direct_red_committed=1 pair_probes=1503436 pair_found=85167 pair_committed=1 cex_harvested=36005 batch_rounds=0 batch_extra_commits=0"
+          },
+          {
+            "step": "mt_win_exact",
+            "kick_and": 102295,
+            "col_and": 102292,
+            "srar_and": 102286,
+            "srar_delta": 6,
+            "srar_s": 9.81,
+            "pol_and": 102272,
+            "pol_lev": 135,
+            "cec_ok": true,
+            "best_and": 102272,
+            "hist_line": "gain_histogram preview_pos=10 preview_zero=73194 preview_neg=2306 preview_strash_hits=2368 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=1 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=252191 pair_found=16408 pair_committed=0 cex_harvested=4274 batch_rounds=0 batch_extra_commits=0"
+          }
+        ]
+      }
+    ]
+  }
+]

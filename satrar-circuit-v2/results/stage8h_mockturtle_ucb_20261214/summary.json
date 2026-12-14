@@ -1,0 +1,1206 @@
+[
+  {
+    "circuit": "b17",
+    "orig_aig": 27567,
+    "start_and": 18672,
+    "best_and": 18645,
+    "best_lev": 96,
+    "best_latches": 1415,
+    "pure_no_rrr2_best": 18645,
+    "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage8h_mockturtle_ucb_20261214/b17/b17_stage8h_best.aag",
+    "budget_s": 360,
+    "elapsed_s": 309.72,
+    "final_cec_s": 3.73,
+    "delta_vs_start": -27,
+    "reduction_vs_orig_pct": 32.36,
+    "final_cec_ok": true,
+    "ucb_final": [
+      {
+        "name": "mt_win_exact",
+        "family": "mockturtle",
+        "pulls": 3,
+        "mean_reward": 0.9734,
+        "ucb": 1.7906,
+        "gates_saved": 24,
+        "failures": 0
+      },
+      {
+        "name": "mt_xag_npn",
+        "family": "mockturtle",
+        "pulls": 2,
+        "mean_reward": 0.35,
+        "ucb": 1.3508,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "mt_xmg_npn",
+        "family": "mockturtle",
+        "pulls": 1,
+        "mean_reward": 0.2,
+        "ucb": 1.6153,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "mt_mig_alg",
+        "family": "mockturtle",
+        "pulls": 2,
+        "mean_reward": 0.35,
+        "ucb": 1.3508,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "if4_sop_fx",
+        "family": "abc",
+        "pulls": 2,
+        "mean_reward": 0.35,
+        "ucb": 1.3508,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "refactor_N15_z",
+        "family": "abc",
+        "pulls": 2,
+        "mean_reward": 0.5766,
+        "ucb": 1.5774,
+        "gates_saved": 1,
+        "failures": 0
+      },
+      {
+        "name": "mfs2_K4_W8_ed",
+        "family": "abc",
+        "pulls": 2,
+        "mean_reward": 0.275,
+        "ucb": 1.2758,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "synch2_resub",
+        "family": "abc",
+        "pulls": 1,
+        "mean_reward": 0.05,
+        "ucb": 1.4653,
+        "gates_saved": 0,
+        "failures": 0
+      }
+    ],
+    "generations": [
+      {
+        "gen": 1,
+        "elapsed_s": 104.51,
+        "gen_start_and": 18672,
+        "gen_end_best_and": 18649,
+        "gen_delta": 23,
+        "events": [
+          {
+            "step": "mt_win_exact",
+            "family": "mockturtle",
+            "kick_and": 18655,
+            "col_and": 18655,
+            "srar_and": 18653,
+            "srar_delta": 2,
+            "srar_s": 11.93,
+            "pol_and": 18652,
+            "pol_lev": 96,
+            "pol_s": 2.68,
+            "cec_inc_ok": true,
+            "best_and": 18652,
+            "opt_line": "rar_optimize status=CertifiedImprovement gates_before=18655 gates_after=18653 commits=1 rounds=626 cec_pairs=2",
+            "hist_line": "gain_histogram preview_pos=1 preview_zero=160112 preview_neg=3005 preview_strash_hits=2457 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=211631 pair_found=19762 pair_committed=1"
+          },
+          {
+            "step": "refactor_N15_z",
+            "family": "abc",
+            "kick_and": 18672,
+            "col_and": 18672,
+            "srar_and": 18672,
+            "srar_delta": 0,
+            "srar_s": 6.41,
+            "pol_and": 18672,
+            "pol_lev": 94,
+            "pol_s": 2.63,
+            "cec_inc_ok": true,
+            "best_and": 18652,
+            "opt_line": "rar_optimize status=CertifiedBaseline gates_before=18672 gates_after=18672 commits=0 rounds=314 cec_pairs=1",
+            "hist_line": "gain_histogram preview_pos=0 preview_zero=78947 preview_neg=1574 preview_strash_hits=1242 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=112575 pair_found=9837 pair_committed=0"
+          },
+          {
+            "step": "choice_guarded",
+            "parents": 6,
+            "choice_and": 18666,
+            "best_parent_and": 18652,
+            "choice_s": 10.31
+          },
+          {
+            "step": "rrr2_boost",
+            "rrr2_and": 18652,
+            "rrr2_s": 52.54,
+            "srar_and": 18651,
+            "srar_delta": 1,
+            "srar_s": 11.64,
+            "pol_and": 18649,
+            "pol_lev": 96,
+            "pol_s": 2.63,
+            "cec_inc_ok": true,
+            "best_and": 18649,
+            "hist_line": "gain_histogram preview_pos=1 preview_zero=159939 preview_neg=3129 preview_strash_hits=2507 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=195279 pair_found=19961 pair_committed=0"
+          }
+        ],
+        "ucb_table": [
+          {
+            "name": "mt_win_exact",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 1.6026,
+            "ucb": 2.7404,
+            "gates_saved": 20,
+            "failures": 0
+          },
+          {
+            "name": "mt_xag_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.4878,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_xmg_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.2,
+            "ucb": 1.3378,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_mig_alg",
+            "family": "mockturtle",
+            "pulls": 0,
+            "mean_reward": 0.0,
+            "ucb": "INF",
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "if4_sop_fx",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.4878,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "refactor_N15_z",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.55,
+            "ucb": 1.6878,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mfs2_K4_W8_ed",
+            "family": "abc",
+            "pulls": 0,
+            "mean_reward": 0.0,
+            "ucb": "INF",
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "synch2_resub",
+            "family": "abc",
+            "pulls": 0,
+            "mean_reward": 0.0,
+            "ucb": "INF",
+            "gates_saved": 0,
+            "failures": 0
+          }
+        ]
+      },
+      {
+        "gen": 2,
+        "elapsed_s": 208.14,
+        "gen_start_and": 18649,
+        "gen_end_best_and": 18647,
+        "gen_delta": 2,
+        "events": [
+          {
+            "step": "mt_win_exact",
+            "family": "mockturtle",
+            "kick_and": 18648,
+            "col_and": 18648,
+            "srar_and": 18647,
+            "srar_delta": 1,
+            "srar_s": 11.37,
+            "pol_and": 18647,
+            "pol_lev": 96,
+            "pol_s": 2.65,
+            "cec_inc_ok": true,
+            "best_and": 18647,
+            "opt_line": "rar_optimize status=CertifiedImprovement gates_before=18648 gates_after=18647 commits=1 rounds=626 cec_pairs=2",
+            "hist_line": "gain_histogram preview_pos=1 preview_zero=159940 preview_neg=3136 preview_strash_hits=2460 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=182027 pair_found=19858 pair_committed=0"
+          },
+          {
+            "step": "refactor_N15_z",
+            "family": "abc",
+            "kick_and": 18649,
+            "col_and": 18649,
+            "srar_and": 18648,
+            "srar_delta": 1,
+            "srar_s": 11.65,
+            "pol_and": 18648,
+            "pol_lev": 96,
+            "pol_s": 2.65,
+            "cec_inc_ok": true,
+            "best_and": 18647,
+            "opt_line": "rar_optimize status=CertifiedImprovement gates_before=18649 gates_after=18648 commits=1 rounds=626 cec_pairs=2",
+            "hist_line": "gain_histogram preview_pos=1 preview_zero=156372 preview_neg=3163 preview_strash_hits=2523 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=209391 pair_found=19868 pair_committed=0"
+          },
+          {
+            "step": "choice_guarded",
+            "parents": 6,
+            "choice_and": 18649,
+            "best_parent_and": 18647,
+            "choice_s": 10.26
+          },
+          {
+            "step": "rrr2_boost",
+            "rrr2_and": 18647,
+            "rrr2_s": 52.51,
+            "srar_and": 18647,
+            "srar_delta": 0,
+            "srar_s": 6.14,
+            "pol_and": 18647,
+            "pol_lev": 96,
+            "pol_s": 2.65,
+            "cec_inc_ok": true,
+            "best_and": 18647,
+            "hist_line": "gain_histogram preview_pos=0 preview_zero=79780 preview_neg=1506 preview_strash_hits=1208 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=97509 pair_found=9778 pair_committed=0"
+          }
+        ],
+        "ucb_table": [
+          {
+            "name": "mt_win_exact",
+            "family": "mockturtle",
+            "pulls": 2,
+            "mean_reward": 1.1294,
+            "ucb": 2.0601,
+            "gates_saved": 22,
+            "failures": 0
+          },
+          {
+            "name": "mt_xag_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.6662,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_xmg_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.2,
+            "ucb": 1.5162,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_mig_alg",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.6662,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "if4_sop_fx",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.6662,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "refactor_N15_z",
+            "family": "abc",
+            "pulls": 2,
+            "mean_reward": 0.5766,
+            "ucb": 1.5074,
+            "gates_saved": 1,
+            "failures": 0
+          },
+          {
+            "name": "mfs2_K4_W8_ed",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.6662,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "synch2_resub",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.05,
+            "ucb": 1.3662,
+            "gates_saved": 0,
+            "failures": 0
+          }
+        ]
+      },
+      {
+        "gen": 3,
+        "elapsed_s": 305.97,
+        "gen_start_and": 18647,
+        "gen_end_best_and": 18645,
+        "gen_delta": 2,
+        "events": [
+          {
+            "step": "mt_win_exact",
+            "family": "mockturtle",
+            "kick_and": 18646,
+            "col_and": 18646,
+            "srar_and": 18646,
+            "srar_delta": 0,
+            "srar_s": 6.09,
+            "pol_and": 18645,
+            "pol_lev": 96,
+            "pol_s": 2.73,
+            "cec_inc_ok": true,
+            "best_and": 18645,
+            "opt_line": "rar_optimize status=CertifiedBaseline gates_before=18646 gates_after=18646 commits=0 rounds=313 cec_pairs=1",
+            "hist_line": "gain_histogram preview_pos=0 preview_zero=79822 preview_neg=1548 preview_strash_hits=1219 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=106076 pair_found=9842 pair_committed=0"
+          },
+          {
+            "step": "mt_xag_npn",
+            "family": "mockturtle",
+            "kick_and": 20355,
+            "col_and": 18674,
+            "srar_and": 18667,
+            "srar_delta": 7,
+            "srar_s": 12.0,
+            "pol_and": 18662,
+            "pol_lev": 93,
+            "pol_s": 2.75,
+            "cec_inc_ok": true,
+            "best_and": 18645,
+            "opt_line": "rar_optimize status=CertifiedImprovement gates_before=18674 gates_after=18667 commits=6 rounds=636 cec_pairs=2",
+            "hist_line": "gain_histogram preview_pos=19 preview_zero=159608 preview_neg=3199 preview_strash_hits=2079 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=1 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=203219 pair_found=19181 pair_committed=2"
+          },
+          {
+            "step": "choice_guarded",
+            "parents": 6,
+            "choice_and": 18651,
+            "best_parent_and": 18645,
+            "choice_s": 10.38
+          },
+          {
+            "step": "rrr2_boost",
+            "rrr2_and": 18645,
+            "rrr2_s": 52.28,
+            "srar_and": 18645,
+            "srar_delta": 0,
+            "srar_s": 5.93,
+            "pol_and": 18645,
+            "pol_lev": 96,
+            "pol_s": 2.67,
+            "cec_inc_ok": true,
+            "best_and": 18645,
+            "hist_line": "gain_histogram preview_pos=0 preview_zero=79928 preview_neg=1532 preview_strash_hits=1244 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=95230 pair_found=9929 pair_committed=0"
+          }
+        ],
+        "ucb_table": [
+          {
+            "name": "mt_win_exact",
+            "family": "mockturtle",
+            "pulls": 3,
+            "mean_reward": 0.9734,
+            "ucb": 1.7906,
+            "gates_saved": 24,
+            "failures": 0
+          },
+          {
+            "name": "mt_xag_npn",
+            "family": "mockturtle",
+            "pulls": 2,
+            "mean_reward": 0.35,
+            "ucb": 1.3508,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_xmg_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.2,
+            "ucb": 1.6153,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_mig_alg",
+            "family": "mockturtle",
+            "pulls": 2,
+            "mean_reward": 0.35,
+            "ucb": 1.3508,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "if4_sop_fx",
+            "family": "abc",
+            "pulls": 2,
+            "mean_reward": 0.35,
+            "ucb": 1.3508,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "refactor_N15_z",
+            "family": "abc",
+            "pulls": 2,
+            "mean_reward": 0.5766,
+            "ucb": 1.5774,
+            "gates_saved": 1,
+            "failures": 0
+          },
+          {
+            "name": "mfs2_K4_W8_ed",
+            "family": "abc",
+            "pulls": 2,
+            "mean_reward": 0.275,
+            "ucb": 1.2758,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "synch2_resub",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.05,
+            "ucb": 1.4653,
+            "gates_saved": 0,
+            "failures": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "circuit": "b18",
+    "orig_aig": 81710,
+    "start_and": 51470,
+    "best_and": 51341,
+    "best_lev": 130,
+    "best_latches": 3320,
+    "pure_no_rrr2_best": 51345,
+    "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage8h_mockturtle_ucb_20261214/b18/b18_stage8h_best.aag",
+    "budget_s": 600,
+    "elapsed_s": 559.18,
+    "final_cec_s": 23.27,
+    "delta_vs_start": -129,
+    "reduction_vs_orig_pct": 37.17,
+    "final_cec_ok": true,
+    "ucb_final": [
+      {
+        "name": "mt_win_exact",
+        "family": "mockturtle",
+        "pulls": 2,
+        "mean_reward": 1.5335,
+        "ucb": 2.4643,
+        "gates_saved": 125,
+        "failures": 0
+      },
+      {
+        "name": "mt_xag_npn",
+        "family": "mockturtle",
+        "pulls": 1,
+        "mean_reward": 0.35,
+        "ucb": 1.6662,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "mt_xmg_npn",
+        "family": "mockturtle",
+        "pulls": 1,
+        "mean_reward": 0.35,
+        "ucb": 1.6662,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "mt_mig_alg",
+        "family": "mockturtle",
+        "pulls": 1,
+        "mean_reward": 0.35,
+        "ucb": 1.6662,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "if4_sop_fx",
+        "family": "abc",
+        "pulls": 1,
+        "mean_reward": 0.35,
+        "ucb": 1.6662,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "refactor_N15_z",
+        "family": "abc",
+        "pulls": 2,
+        "mean_reward": 0.8227,
+        "ucb": 1.7534,
+        "gates_saved": 35,
+        "failures": 0
+      },
+      {
+        "name": "mfs2_K4_W8_ed",
+        "family": "abc",
+        "pulls": 1,
+        "mean_reward": 0.2,
+        "ucb": 1.5162,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "synch2_resub",
+        "family": "abc",
+        "pulls": 1,
+        "mean_reward": 0.05,
+        "ucb": 1.3662,
+        "gates_saved": 0,
+        "failures": 0
+      }
+    ],
+    "generations": [
+      {
+        "gen": 1,
+        "elapsed_s": 259.09,
+        "gen_start_and": 51470,
+        "gen_end_best_and": 51384,
+        "gen_delta": 86,
+        "events": [
+          {
+            "step": "mt_win_exact",
+            "family": "mockturtle",
+            "kick_and": 51403,
+            "col_and": 51394,
+            "srar_and": 51387,
+            "srar_delta": 7,
+            "srar_s": 43.62,
+            "pol_and": 51384,
+            "pol_lev": 130,
+            "pol_s": 7.6,
+            "cec_inc_ok": true,
+            "best_and": 51384,
+            "opt_line": "rar_optimize status=CertifiedImprovement gates_before=51394 gates_after=51387 commits=6 rounds=1729 cec_pairs=2",
+            "hist_line": "gain_histogram preview_pos=34 preview_zero=411579 preview_neg=4294 preview_strash_hits=5544 preview_assoc_strash_hits=1 preview_cycle_rejected=0 commit_strash_hits=4 commit_assoc_strash_hits=1 direct_red_found=1 direct_red_committed=1 pair_probes=606910 pair_found=42833 pair_committed=0"
+          },
+          {
+            "step": "refactor_N15_z",
+            "family": "abc",
+            "kick_and": 51466,
+            "col_and": 51466,
+            "srar_and": 51460,
+            "srar_delta": 6,
+            "srar_s": 39.34,
+            "pol_and": 51458,
+            "pol_lev": 129,
+            "pol_s": 7.58,
+            "cec_inc_ok": true,
+            "best_and": 51384,
+            "opt_line": "rar_optimize status=CertifiedImprovement gates_before=51466 gates_after=51460 commits=4 rounds=1726 cec_pairs=2",
+            "hist_line": "gain_histogram preview_pos=10 preview_zero=406631 preview_neg=4384 preview_strash_hits=6215 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=1 commit_assoc_strash_hits=0 direct_red_found=1 direct_red_committed=1 pair_probes=604327 pair_found=44756 pair_committed=1"
+          },
+          {
+            "step": "choice_guarded",
+            "parents": 6,
+            "choice_and": 51396,
+            "best_parent_and": 51384,
+            "choice_s": 34.38
+          },
+          {
+            "step": "rrr2_boost",
+            "rrr2_and": 51384,
+            "rrr2_s": 85.65,
+            "srar_and": 51384,
+            "srar_delta": 0,
+            "srar_s": 19.56,
+            "pol_and": 51384,
+            "pol_lev": 130,
+            "pol_s": 7.49,
+            "cec_inc_ok": true,
+            "best_and": 51384,
+            "hist_line": "gain_histogram preview_pos=0 preview_zero=204534 preview_neg=2201 preview_strash_hits=2996 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=304404 pair_found=21914 pair_committed=0"
+          }
+        ],
+        "ucb_table": [
+          {
+            "name": "mt_win_exact",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 1.9002,
+            "ucb": 3.038,
+            "gates_saved": 86,
+            "failures": 0
+          },
+          {
+            "name": "mt_xag_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.4878,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_xmg_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.4878,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_mig_alg",
+            "family": "mockturtle",
+            "pulls": 0,
+            "mean_reward": 0.0,
+            "ucb": "INF",
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "if4_sop_fx",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.4878,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "refactor_N15_z",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.7362,
+            "ucb": 1.874,
+            "gates_saved": 12,
+            "failures": 0
+          },
+          {
+            "name": "mfs2_K4_W8_ed",
+            "family": "abc",
+            "pulls": 0,
+            "mean_reward": 0.0,
+            "ucb": "INF",
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "synch2_resub",
+            "family": "abc",
+            "pulls": 0,
+            "mean_reward": 0.0,
+            "ucb": "INF",
+            "gates_saved": 0,
+            "failures": 0
+          }
+        ]
+      },
+      {
+        "gen": 2,
+        "elapsed_s": 535.87,
+        "gen_start_and": 51384,
+        "gen_end_best_and": 51341,
+        "gen_delta": 43,
+        "events": [
+          {
+            "step": "mt_win_exact",
+            "family": "mockturtle",
+            "kick_and": 51361,
+            "col_and": 51357,
+            "srar_and": 51351,
+            "srar_delta": 6,
+            "srar_s": 41.21,
+            "pol_and": 51345,
+            "pol_lev": 130,
+            "pol_s": 7.73,
+            "cec_inc_ok": true,
+            "best_and": 51345,
+            "opt_line": "rar_optimize status=CertifiedImprovement gates_before=51357 gates_after=51351 commits=6 rounds=1724 cec_pairs=2",
+            "hist_line": "gain_histogram preview_pos=27 preview_zero=410498 preview_neg=4223 preview_strash_hits=5715 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=1 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=596180 pair_found=43041 pair_committed=0"
+          },
+          {
+            "step": "refactor_N15_z",
+            "family": "abc",
+            "kick_and": 51368,
+            "col_and": 51368,
+            "srar_and": 51365,
+            "srar_delta": 3,
+            "srar_s": 37.09,
+            "pol_and": 51361,
+            "pol_lev": 130,
+            "pol_s": 7.65,
+            "cec_inc_ok": true,
+            "best_and": 51345,
+            "opt_line": "rar_optimize status=CertifiedImprovement gates_before=51368 gates_after=51365 commits=3 rounds=1720 cec_pairs=2",
+            "hist_line": "gain_histogram preview_pos=5 preview_zero=404998 preview_neg=4290 preview_strash_hits=6249 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=1 commit_assoc_strash_hits=0 direct_red_found=1 direct_red_committed=1 pair_probes=601792 pair_found=45074 pair_committed=0"
+          },
+          {
+            "step": "choice_guarded",
+            "parents": 6,
+            "choice_and": 51353,
+            "best_parent_and": 51345,
+            "choice_s": 34.91
+          },
+          {
+            "step": "rrr2_boost",
+            "rrr2_and": 51345,
+            "rrr2_s": 86.5,
+            "srar_and": 51343,
+            "srar_delta": 2,
+            "srar_s": 39.6,
+            "pol_and": 51341,
+            "pol_lev": 130,
+            "pol_s": 7.67,
+            "cec_inc_ok": true,
+            "best_and": 51341,
+            "hist_line": "gain_histogram preview_pos=3 preview_zero=409747 preview_neg=4312 preview_strash_hits=6336 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=1 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=599413 pair_found=45163 pair_committed=0"
+          }
+        ],
+        "ucb_table": [
+          {
+            "name": "mt_win_exact",
+            "family": "mockturtle",
+            "pulls": 2,
+            "mean_reward": 1.5335,
+            "ucb": 2.4643,
+            "gates_saved": 125,
+            "failures": 0
+          },
+          {
+            "name": "mt_xag_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.6662,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_xmg_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.6662,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_mig_alg",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.6662,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "if4_sop_fx",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.6662,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "refactor_N15_z",
+            "family": "abc",
+            "pulls": 2,
+            "mean_reward": 0.8227,
+            "ucb": 1.7534,
+            "gates_saved": 35,
+            "failures": 0
+          },
+          {
+            "name": "mfs2_K4_W8_ed",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.2,
+            "ucb": 1.5162,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "synch2_resub",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.05,
+            "ucb": 1.3662,
+            "gates_saved": 0,
+            "failures": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "circuit": "b19",
+    "orig_aig": 163520,
+    "start_and": 103259,
+    "best_and": 102786,
+    "best_lev": 116,
+    "best_latches": 6642,
+    "pure_no_rrr2_best": 102816,
+    "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage8h_mockturtle_ucb_20261214/b19/b19_stage8h_best.aag",
+    "budget_s": 900,
+    "elapsed_s": 894.93,
+    "final_cec_s": 80.48,
+    "delta_vs_start": -473,
+    "reduction_vs_orig_pct": 37.14,
+    "final_cec_ok": true,
+    "ucb_final": [
+      {
+        "name": "mt_win_exact",
+        "family": "mockturtle",
+        "pulls": 2,
+        "mean_reward": 1.8578,
+        "ucb": 2.7885,
+        "gates_saved": 331,
+        "failures": 0
+      },
+      {
+        "name": "mt_xag_npn",
+        "family": "mockturtle",
+        "pulls": 1,
+        "mean_reward": 0.35,
+        "ucb": 1.6662,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "mt_xmg_npn",
+        "family": "mockturtle",
+        "pulls": 1,
+        "mean_reward": 0.2,
+        "ucb": 1.5162,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "mt_mig_alg",
+        "family": "mockturtle",
+        "pulls": 1,
+        "mean_reward": 0.35,
+        "ucb": 1.6662,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "if4_sop_fx",
+        "family": "abc",
+        "pulls": 1,
+        "mean_reward": 0.35,
+        "ucb": 1.6662,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "refactor_N15_z",
+        "family": "abc",
+        "pulls": 2,
+        "mean_reward": 1.0047,
+        "ucb": 1.9354,
+        "gates_saved": 116,
+        "failures": 0
+      },
+      {
+        "name": "mfs2_K4_W8_ed",
+        "family": "abc",
+        "pulls": 1,
+        "mean_reward": 0.2,
+        "ucb": 1.5162,
+        "gates_saved": 0,
+        "failures": 0
+      },
+      {
+        "name": "synch2_resub",
+        "family": "abc",
+        "pulls": 1,
+        "mean_reward": 0.05,
+        "ucb": 1.3662,
+        "gates_saved": 0,
+        "failures": 0
+      }
+    ],
+    "generations": [
+      {
+        "gen": 1,
+        "elapsed_s": 602.39,
+        "gen_start_and": 103259,
+        "gen_end_best_and": 102908,
+        "gen_delta": 351,
+        "events": [
+          {
+            "step": "mt_win_exact",
+            "family": "mockturtle",
+            "kick_and": 103095,
+            "col_and": 103088,
+            "srar_and": 103047,
+            "srar_delta": 41,
+            "srar_s": 70.29,
+            "pol_and": 103020,
+            "pol_lev": 114,
+            "pol_s": 21.05,
+            "cec_inc_ok": true,
+            "best_and": 103020,
+            "opt_line": "rar_optimize status=CertifiedImprovement gates_before=103088 gates_after=103047 commits=38 rounds=2421 cec_pairs=3",
+            "hist_line": "gain_histogram preview_pos=116 preview_zero=621345 preview_neg=9776 preview_strash_hits=11307 preview_assoc_strash_hits=3 preview_cycle_rejected=0 commit_strash_hits=9 commit_assoc_strash_hits=2 direct_red_found=7 direct_red_committed=5 pair_probes=1054825 pair_found=84641 pair_committed=2"
+          },
+          {
+            "step": "refactor_N15_z",
+            "family": "abc",
+            "kick_and": 103240,
+            "col_and": 103240,
+            "srar_and": 103212,
+            "srar_delta": 28,
+            "srar_s": 70.03,
+            "pol_and": 103188,
+            "pol_lev": 114,
+            "pol_s": 21.33,
+            "cec_inc_ok": true,
+            "best_and": 103020,
+            "opt_line": "rar_optimize status=CertifiedImprovement gates_before=103240 gates_after=103212 commits=28 rounds=2566 cec_pairs=2",
+            "hist_line": "gain_histogram preview_pos=76 preview_zero=656211 preview_neg=10810 preview_strash_hits=12793 preview_assoc_strash_hits=1 preview_cycle_rejected=0 commit_strash_hits=10 commit_assoc_strash_hits=1 direct_red_found=0 direct_red_committed=0 pair_probes=1149539 pair_found=93342 pair_committed=3"
+          },
+          {
+            "step": "choice_if4_a",
+            "parents": 6,
+            "choice_and": 103017,
+            "choice_s": 93.42,
+            "srar_and": 102965,
+            "srar_delta": 52,
+            "srar_s": 70.41,
+            "pol_and": 102942,
+            "pol_lev": 116,
+            "pol_s": 21.22,
+            "cec_inc_ok": true,
+            "best_and": 102942,
+            "hist_line": "gain_histogram preview_pos=244 preview_zero=599771 preview_neg=9503 preview_strash_hits=10662 preview_assoc_strash_hits=4 preview_cycle_rejected=0 commit_strash_hits=18 commit_assoc_strash_hits=3 direct_red_found=1 direct_red_committed=1 pair_probes=1007908 pair_found=80628 pair_committed=1"
+          },
+          {
+            "step": "rrr2_boost",
+            "rrr2_and": 102933,
+            "rrr2_s": 112.09,
+            "srar_and": 102915,
+            "srar_delta": 18,
+            "srar_s": 70.32,
+            "pol_and": 102908,
+            "pol_lev": 116,
+            "pol_s": 20.55,
+            "cec_inc_ok": true,
+            "best_and": 102908,
+            "hist_line": "gain_histogram preview_pos=76 preview_zero=627569 preview_neg=9980 preview_strash_hits=11471 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=5 commit_assoc_strash_hits=0 direct_red_found=1 direct_red_committed=1 pair_probes=1060104 pair_found=85612 pair_committed=2"
+          }
+        ],
+        "ucb_table": [
+          {
+            "name": "mt_win_exact",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 2.2498,
+            "ucb": 3.3876,
+            "gates_saved": 239,
+            "failures": 0
+          },
+          {
+            "name": "mt_xag_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.4878,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_xmg_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.2,
+            "ucb": 1.3378,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_mig_alg",
+            "family": "mockturtle",
+            "pulls": 0,
+            "mean_reward": 0.0,
+            "ucb": "INF",
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "if4_sop_fx",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.4878,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "refactor_N15_z",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 1.0484,
+            "ucb": 2.1862,
+            "gates_saved": 71,
+            "failures": 0
+          },
+          {
+            "name": "mfs2_K4_W8_ed",
+            "family": "abc",
+            "pulls": 0,
+            "mean_reward": 0.0,
+            "ucb": "INF",
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "synch2_resub",
+            "family": "abc",
+            "pulls": 0,
+            "mean_reward": 0.0,
+            "ucb": "INF",
+            "gates_saved": 0,
+            "failures": 0
+          }
+        ]
+      },
+      {
+        "gen": 2,
+        "elapsed_s": 814.39,
+        "gen_start_and": 102908,
+        "gen_end_best_and": 102786,
+        "gen_delta": 122,
+        "events": [
+          {
+            "step": "choice_guarded",
+            "parents": 6,
+            "choice_and": 102876,
+            "best_parent_and": 102816,
+            "choice_s": 93.36
+          },
+          {
+            "step": "rrr2_boost",
+            "rrr2_and": 102807,
+            "rrr2_s": 56.62,
+            "srar_and": 102804,
+            "srar_delta": 3,
+            "srar_s": 9.78,
+            "pol_and": 102786,
+            "pol_lev": 116,
+            "pol_s": 20.76,
+            "cec_inc_ok": true,
+            "best_and": 102786,
+            "hist_line": "gain_histogram preview_pos=3 preview_zero=76005 preview_neg=2199 preview_strash_hits=2297 preview_assoc_strash_hits=0 preview_cycle_rejected=0 commit_strash_hits=0 commit_assoc_strash_hits=0 direct_red_found=0 direct_red_committed=0 pair_probes=195128 pair_found=16471 pair_committed=0"
+          }
+        ],
+        "ucb_table": [
+          {
+            "name": "mt_win_exact",
+            "family": "mockturtle",
+            "pulls": 2,
+            "mean_reward": 1.8578,
+            "ucb": 2.7885,
+            "gates_saved": 331,
+            "failures": 0
+          },
+          {
+            "name": "mt_xag_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.6662,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_xmg_npn",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.2,
+            "ucb": 1.5162,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "mt_mig_alg",
+            "family": "mockturtle",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.6662,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "if4_sop_fx",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.35,
+            "ucb": 1.6662,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "refactor_N15_z",
+            "family": "abc",
+            "pulls": 2,
+            "mean_reward": 1.0047,
+            "ucb": 1.9354,
+            "gates_saved": 116,
+            "failures": 0
+          },
+          {
+            "name": "mfs2_K4_W8_ed",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.2,
+            "ucb": 1.5162,
+            "gates_saved": 0,
+            "failures": 0
+          },
+          {
+            "name": "synch2_resub",
+            "family": "abc",
+            "pulls": 1,
+            "mean_reward": 0.05,
+            "ucb": 1.3662,
+            "gates_saved": 0,
+            "failures": 0
+          }
+        ]
+      }
+    ]
+  }
+]

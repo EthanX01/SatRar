@@ -81,8 +81,10 @@ struct OptimizeOptions {
     bool filterLowYieldZeroLookahead = false;
     /// Under Lookahead2, skip hop-2 expansion whenever hop-1 already found a positive-gain move (commit greedily).
     bool greedyOnPositive = false;
-    /// Bounded 512-bit sim-filtered 2-literal GateAlternative probes on high-MFFC (releaseHint >= 2) pins (0 disables).
+    /// Bounded 1024-bit sim-filtered 2-literal GateAlternative probes on high-MFFC (releaseHint >= 2) pins (0 disables).
     std::size_t maxPairProbes = 0;
+    /// Maximum provably disjoint-cone positive-gain moves committed per revision rebuild in Greedy checkpoint-only AIG mode.
+    std::size_t maxBatchCommit = 1;
     std::uint32_t seed = 1;
     std::size_t maxAlternatives = 4;
     std::size_t maxTrials = 2000;

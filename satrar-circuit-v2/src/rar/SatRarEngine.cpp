@@ -586,6 +586,20 @@ std::vector<Alternative> SatRarEngine::run() {
                             }
                         }
                     }
+                    if (options_.collectCex && options_.sim != nullptr && trial.size() == 1 &&
+                        statistics_.cexSamples.size() < 2) {
+                        std::vector<std::pair<std::uint32_t, bool>> piVals;
+                        for (const auto tl : prop.trail()) {
+                            if (tl.isConstant()) continue;
+                            const auto piIdx = options_.sim->piIndexOfVar(tl.variable());
+                            if (piIdx != UINT32_MAX) {
+                                piVals.emplace_back(piIdx, !tl.inverted());
+                            }
+                        }
+                        if (!piVals.empty()) {
+                            statistics_.cexSamples.push_back(std::move(piVals));
+                        }
+                    }
                     if (probeDeep && gatheringRoots && i + 1 < decisions.size()) {
                         rootsForDepthTwo.push_back({i, signals, prop.stats().incidentGateVisits - visitsBefore});
                     }
@@ -703,6 +717,18 @@ std::vector<Alternative> SatRarEngine::run() {
                         }
                     } else if (!vb && !prop.pushAssumption(lb)) {
                         conflicted = true;
+                    } else if (options_.collectCex && options_.sim != nullptr && statistics_.cexSamples.size() < 2) {
+                        std::vector<std::pair<std::uint32_t, bool>> piVals;
+                        for (const auto tl : prop.trail()) {
+                            if (tl.isConstant()) continue;
+                            const auto piIdx = options_.sim->piIndexOfVar(tl.variable());
+                            if (piIdx != UINT32_MAX) {
+                                piVals.emplace_back(piIdx, !tl.inverted());
+                            }
+                        }
+                        if (!piVals.empty()) {
+                            statistics_.cexSamples.push_back(std::move(piVals));
+                        }
                     }
                 }
                 if (conflicted) {

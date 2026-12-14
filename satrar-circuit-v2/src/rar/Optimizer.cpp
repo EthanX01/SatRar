@@ -163,7 +163,8 @@ struct Revision {
 
     Revision(aig::Circuit circuit, bool cacheDominatorProjectionsIn, bool useAigMode = false,
              std::string precomputedAiger = {}, bool buildSim = true, std::uint64_t simSeed = 1,
-             std::vector<aig::NodeId> precomputedTopo = {})
+             std::vector<aig::NodeId> precomputedTopo = {},
+             const analysis::CexPatternBank* cexBank = nullptr)
         : aigMode(useAigMode), cacheDominatorProjections(cacheDominatorProjectionsIn),
           shared(std::make_shared<analysis::FaultContextShared>(std::move(circuit), std::move(precomputedTopo))),
           aigerBytes(std::move(precomputedAiger)) {
@@ -174,7 +175,7 @@ struct Revision {
         }
         if (buildSim) {
             const auto s0 = Clock::now();
-            sim = analysis::CircuitSim(shared->circuit, shared->topo, simSeed);
+            sim = analysis::CircuitSim(shared->circuit, shared->topo, simSeed, cexBank);
             simBuildSeconds = elapsed(s0);
         }
         workers.push_back(std::make_unique<WorkerSlot>(shared, cacheDominatorProjections));
@@ -544,11 +545,15 @@ struct Metrics {
     std::size_t pairProbes = 0;
     std::size_t pairFound = 0;
     std::size_t pairCommitted = 0;
+    std::size_t cexHarvested = 0;
+    std::size_t batchRounds = 0;
+    std::size_t batchExtraCommits = 0;
 };
 
 struct SearchResult {
     std::vector<Move> moves;
     std::size_t consumed = 0;
+    std::vector<std::vector<std::pair<std::uint32_t, bool>>> cexSamples;
 };
 
 int releaseHint(const Revision& revision, aig::Literal driver) {
@@ -621,6 +626,7 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
             std::size_t previewCycleRejected = 0;
             std::size_t pairProbes = 0;
             std::size_t pairFound = 0;
+            std::vector<std::vector<std::pair<std::uint32_t, bool>>> cexSamples;
         };
         std::vector<PinOut> perPin(pins.size());
         std::vector<WorkerMetrics> wm(desiredWorkers);
@@ -710,6 +716,7 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                     };
                     auto search = searchOptions(options, queryDeadline);
                     search.sim = simPtr;
+                    search.collectCex = (simPtr != nullptr && hop == 1 && local.cexSamples.size() < 4);
                     if (options.maxPairProbes > 0 && hop == 1) {
                         const int effRelease = hint + (stuck == analysis::StuckAt::Zero ? otherHint : 0);
                         if (effRelease >= 2) {
@@ -732,6 +739,11 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                         local.simFiltered += s.simFiltered;
                         local.pairProbes += s.pairProbes;
                         local.pairFound += s.pairCandidates;
+                        for (const auto& sample : s.cexSamples) {
+                            if (local.cexSamples.size() < 4) {
+                                local.cexSamples.push_back(sample);
+                            }
+                        }
                         const auto& fp = slot.context.profile();
                         local.projectionBuilds += fp.projections;
                         local.projectionCacheHits += fp.projectionCacheHits;
@@ -866,6 +878,11 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
             metrics.previewCycleRejected += m.previewCycleRejected;
             metrics.pairProbes += m.pairProbes;
             metrics.pairFound += m.pairFound;
+            for (const auto& sample : m.cexSamples) {
+                if (result.cexSamples.size() < 16) {
+                    result.cexSamples.push_back(sample);
+                }
+            }
         }
         const double wallPreview = workerPreviewSum / static_cast<double>(desiredWorkers);
         metrics.preview += wallPreview;
@@ -1833,6 +1850,11 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
     std::size_t currentBatch1 = options.batch1;
     std::size_t commitsSinceBranchSave = 0;
     bool periodicHardFailure = false;
+    analysis::CexPatternBank cexBank;
+    std::uint64_t cexRng = static_cast<std::uint64_t>(options.seed) * 0x9e3779b97f4a7c15ULL + 0x517cc1b727220a95ULL;
+    if (options.enableSimFilter) {
+        cexBank.init(current->circuit().primaryInputIds().size(), cexRng);
+    }
     struct SavedPath {
         Move first;
         std::optional<Move> second;
@@ -2069,13 +2091,223 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
         auto first = searchPins(*current, pins, options, firstUntil, summary.rounds, 1,
                                 "revision:" + std::to_string(inMemoryCommits), metrics, candidates, allowLateDeep,
                                 fullDualPolarity, &pool);
+        if (options.enableSimFilter && !first.cexSamples.empty()) {
+            for (const auto& sample : first.cexSamples) {
+                cexBank.injectPartial(sample, cexRng);
+                ++metrics.cexHarvested;
+            }
+        }
         auto chosen = choosePaths(first.moves, pins, *current, queue, options, batchUntil,
                                   summary.rounds, metrics, candidates, fullDualPolarity, &pool);
         const auto& paths = chosen.paths;
         for (std::size_t i = first.consumed; i < pins.size(); ++i) queue.retry(*current, pins[i]);
         bool accepted = false;
         std::size_t attempts = 0;
-        for (std::size_t pathIdx = 0; pathIdx < paths.size(); ++pathIdx) {
+
+        // Disjoint-cone multi-move sparse batch commit in Greedy checkpoint-only AIG mode (DAC'24 idea).
+        if (options.policy == OptimizeOptions::Policy::Greedy && options.checkpointOnlyCec && aigMode &&
+            options.maxBatchCommit > 1 && paths.size() > 1 && options.checkpointEveryCommits > 1) {
+            const auto& circ = current->circuit();
+            const auto& nodes = circ.nodes();
+            const std::size_t nNodes = nodes.size();
+            std::vector<std::uint8_t> blockedTfo(nNodes, 0);
+            std::vector<std::uint8_t> blockedTfi(nNodes, 0);
+            std::vector<std::uint8_t> blockedMod(nNodes, 0);
+            std::vector<std::uint32_t> visitStamp(nNodes, 0);
+            std::uint32_t curStamp = 0;
+
+            const auto collectMoveCones = [&](const Move& mv, std::vector<aig::NodeId>& tfoOut,
+                                              std::vector<aig::NodeId>& tfiOut) {
+                tfoOut.clear();
+                tfiOut.clear();
+                const auto& where = attachment(mv.alternative);
+                // TFO(target_dest) U TFO(dominator)
+                ++curStamp;
+                std::vector<aig::NodeId> stk;
+                auto pushTfo = [&](aig::NodeId id) {
+                    if (id < nNodes && visitStamp[id] != curStamp) {
+                        visitStamp[id] = curStamp;
+                        stk.push_back(id);
+                    }
+                };
+                pushTfo(where.target.wire.destination);
+                pushTfo(where.dominator);
+                while (!stk.empty()) {
+                    const auto u = stk.back();
+                    stk.pop_back();
+                    tfoOut.push_back(u);
+                    for (const auto w : circ.fanoutWires(u)) {
+                        pushTfo(w.destination);
+                    }
+                }
+                // TFI(target_dest) U TFI(dominator) U TFI(sources)
+                ++curStamp;
+                auto pushTfi = [&](aig::NodeId id) {
+                    if (id < nNodes && visitStamp[id] != curStamp) {
+                        visitStamp[id] = curStamp;
+                        stk.push_back(id);
+                    }
+                };
+                auto pushLit = [&](aig::Literal lit) {
+                    if (!lit.isConstant()) {
+                        const auto id = circ.findNodeByAigVar(lit.variable());
+                        if (id != aig::kInvalidNodeId) pushTfi(id);
+                    }
+                };
+                pushTfi(where.target.wire.destination);
+                pushTfi(where.dominator);
+                if (const auto* wireAlt = std::get_if<WireAlternative>(&mv.alternative)) {
+                    pushLit(wireAlt->source);
+                } else if (const auto* gateAlt = std::get_if<GateAlternative>(&mv.alternative)) {
+                    for (const auto lit : gateAlt->conjunction) pushLit(lit);
+                    for (const auto lit : gateAlt->disjunction) pushLit(lit);
+                }
+                while (!stk.empty()) {
+                    const auto u = stk.back();
+                    stk.pop_back();
+                    tfiOut.push_back(u);
+                    if (nodes[u].isAnd()) {
+                        const auto& in = nodes[u].andInputs();
+                        pushLit(in.left);
+                        pushLit(in.right);
+                    } else if (nodes[u].isLogic()) {
+                        for (const auto lit : nodes[u].inputLiterals()) pushLit(lit);
+                    }
+                }
+            };
+
+            std::optional<Patch> batchPatch;
+            struct BatchEntry {
+                const Move* mv = nullptr;
+                int actualGain = 0;
+                std::string targetName;
+                std::string domName;
+                std::string srcNames;
+            };
+            std::vector<BatchEntry> batchEntries;
+            std::vector<aig::NodeId> tfoTmp, tfiTmp;
+            const auto moveDeadline = currentSearchUntil();
+
+            for (std::size_t pi = 0; pi < paths.size() && batchEntries.size() < options.maxBatchCommit; ++pi) {
+                if (Clock::now() >= moveDeadline) break;
+                const auto& p = paths[pi];
+                if (p.second || p.gain <= 0) continue;
+                if (options.maxCommits != 0 && inMemoryCommits + batchEntries.size() + 1 > options.maxCommits) break;
+                const auto& mv = *p.first;
+                collectMoveCones(mv, tfoTmp, tfiTmp);
+                bool conflict = false;
+                if (!batchEntries.empty()) {
+                    for (const auto u : tfoTmp) {
+                        if (blockedTfo[u] || blockedTfi[u] || blockedMod[u]) {
+                            conflict = true;
+                            break;
+                        }
+                    }
+                    if (!conflict) {
+                        for (const auto u : tfiTmp) {
+                            if (blockedTfo[u] || blockedMod[u]) {
+                                conflict = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (conflict) continue;
+
+                Patch candPatch = batchPatch ? *batchPatch : Patch(*current);
+                const int beforeG = candPatch.gateCount();
+                candPatch.add(mv.alternative, options.absorbDominator);
+                if (!candPatch.valid()) {
+                    if (candPatch.cycleRejected()) ++metrics.previewCycleRejected;
+                    continue;
+                }
+                const auto& where = attachment(mv.alternative);
+                candPatch.remove(where.target);
+                if (!candPatch.valid()) {
+                    if (candPatch.cycleRejected()) ++metrics.previewCycleRejected;
+                    continue;
+                }
+                const int actualGain = beforeG - candPatch.gateCount();
+                if (actualGain <= 0) continue;
+
+                batchPatch.emplace(std::move(candPatch));
+                for (const auto u : tfoTmp) blockedTfo[u] = 1;
+                for (const auto u : tfiTmp) blockedTfi[u] = 1;
+                for (const auto var : batchPatch->affectedVariables()) {
+                    const auto id = circ.findNodeByAigVar(var);
+                    if (id != aig::kInvalidNodeId && id < nNodes) blockedMod[id] = 1;
+                }
+                batchEntries.push_back({&mv, actualGain, current->name(where.target.wire.destination),
+                                        current->name(where.dominator), sources(*current, mv.alternative)});
+            }
+
+            if (batchEntries.size() >= 2 && batchPatch) {
+                const auto matStart = Clock::now();
+                auto [childCircuit, childTopo] = batchPatch->materializeWithTopo();
+                metrics.materialize += elapsed(matStart);
+                const int count = batchPatch->gateCount();
+                if (static_cast<int>(childCircuit.stats().andGates) == count && count < current->gateCount()) {
+                    auto touched = batchPatch->affectedVariables();
+                    const auto rebStart = Clock::now();
+                    auto child = std::make_unique<Revision>(
+                        std::move(childCircuit), options.cacheDominatorProjections, aigMode, std::string{},
+                        options.enableSimFilter, static_cast<std::uint64_t>(options.seed) + revisionId + 1,
+                        std::move(childTopo), options.enableSimFilter ? &cexBank : nullptr);
+                    const double r1 = elapsed(rebStart);
+                    metrics.revisionRebuild += r1;
+                    ++metrics.revisionRebuilds;
+                    metrics.commitRebuild += r1;
+                    ++metrics.commitRebuilds;
+                    metrics.simBuild += child->simBuildSeconds;
+                    ++metrics.batchRounds;
+                    metrics.batchExtraCommits += batchEntries.size() - 1;
+
+                    for (const auto& be : batchEntries) {
+                        const auto& mv = *be.mv;
+                        VerifiedMove dummyVm{aig::Circuit{}, {}, {}, {}, {}, be.targetName, be.domName, be.srcNames};
+                        pendingTrace.push_back(formatTraceMove(mv, dummyVm, summary.rounds, 1, be.actualGain, policy,
+                                                               options.checkpointOnlyCec));
+                        metrics.directRedundancyCommitted += mv.directRemoval;
+                        metrics.zeroWrapperCommitted += (mv.addedGates == 0);
+                        metrics.sa1Committed += (attachment(mv.alternative).dominatorStuckAt == analysis::StuckAt::One);
+                        metrics.commitStrashHits += (mv.strashHits > 0);
+                        metrics.commitAssocStrashHits += (mv.assocStrashHits > 0);
+                        metrics.pairCommitted +=
+                            (std::holds_alternative<GateAlternative>(mv.alternative) &&
+                             attachment(mv.alternative).evidence == "Pair-Probe");
+                    }
+                    const auto updateStart = Clock::now();
+                    queue.refresh(*current, *child, touched);
+                    metrics.scheduling += elapsed(updateStart);
+                    current = std::move(child);
+                    ++revisionId;
+                    const auto steps = batchEntries.size();
+                    inMemoryCommits += steps;
+                    passCommits += steps;
+                    commitsSinceBranchSave += steps;
+                    commitsSinceCheckpoint += steps;
+                    if (static_cast<std::size_t>(count) < bestSeenGates) {
+                        bestSeenGates = static_cast<std::size_t>(count);
+                        lastBestImprovementAt = Clock::now();
+                    }
+                    accepted = true;
+                    const bool strictlyBetter = static_cast<std::size_t>(count) < bestCertifiedGates;
+                    const bool countDue = commitsSinceCheckpoint >= options.checkpointEveryCommits;
+                    const bool intervalDue = options.checkpointIntervalSeconds > 0.0 &&
+                                             elapsed(lastCheckpointAt) >= options.checkpointIntervalSeconds;
+                    const bool capReached = options.maxCommits != 0 && inMemoryCommits >= options.maxCommits;
+                    if (strictlyBetter && (countDue || intervalDue || capReached)) {
+                        const auto outcome = publishCurrentCheckpoint();
+                        if (outcome == CheckpointOutcome::HardFailure) {
+                            rollbackToLastCertified("periodic_checkpoint_hard_failure");
+                            periodicHardFailure = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        for (std::size_t pathIdx = 0; !accepted && pathIdx < paths.size(); ++pathIdx) {
             const auto& path = paths[pathIdx];
             const auto moveDeadline = currentSearchUntil();
             if (Clock::now() >= moveDeadline || attempts >= options.cecShortlist) break;
@@ -2111,7 +2343,7 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
                     child = std::make_unique<Revision>(
                         std::move(one->circuit), options.cacheDominatorProjections, aigMode, std::move(one->aigerBytes),
                         options.enableSimFilter, static_cast<std::uint64_t>(options.seed) + revisionId + 1,
-                        std::move(one->topo));
+                        std::move(one->topo), options.enableSimFilter ? &cexBank : nullptr);
                     const double r1 = elapsed(rebuildOneStart);
                     metrics.revisionRebuild += r1;
                     ++metrics.revisionRebuilds;
@@ -2407,7 +2639,10 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
         << " direct_red_committed=" << metrics.directRedundancyCommitted
         << " pair_probes=" << metrics.pairProbes
         << " pair_found=" << metrics.pairFound
-        << " pair_committed=" << metrics.pairCommitted << '\n';
+        << " pair_committed=" << metrics.pairCommitted
+        << " cex_harvested=" << metrics.cexHarvested
+        << " batch_rounds=" << metrics.batchRounds
+        << " batch_extra_commits=" << metrics.batchExtraCommits << '\n';
     return summary;
 }
 
@@ -2511,6 +2746,8 @@ int runOptimizeCommand(int argc, char** argv) {
             options.greedyOnPositive = true;
         } else if (flag == "--max-pair-probes") {
             options.maxPairProbes = std::stoull(need());
+        } else if (flag == "--max-batch-commit") {
+            options.maxBatchCommit = std::max<std::size_t>(1, std::stoull(need()));
         } else if (flag == "--max-commits" || flag == "--defer-rounds") options.maxCommits = std::stoull(need());
         else if (flag == "--checkpoint-every") options.checkpointEveryCommits = std::stoull(need());
         else if (flag == "--checkpoint-interval-seconds") options.checkpointIntervalSeconds = std::stod(need());
