@@ -83,6 +83,11 @@ struct OptimizeOptions {
     bool greedyOnPositive = false;
     /// Bounded 1024-bit sim-filtered 2-literal GateAlternative probes on high-MFFC (releaseHint >= 2) pins (0 disables).
     std::size_t maxPairProbes = 0;
+    /// Scale pair probe budget by release cone size (effRelease==2 -> <=4, ==3 -> <=8, >=4 -> maxPairProbes)
+    /// and rank existing AIG strash-hit pairs first.
+    bool tieredPairProbes = false;
+    /// Under Lookahead2, trigger hop-2 only every K consecutive empty rounds (0 = every empty round).
+    std::size_t lookaheadStallRounds = 0;
     /// Maximum provably disjoint-cone positive-gain moves committed per revision rebuild in Greedy checkpoint-only AIG mode.
     std::size_t maxBatchCommit = 1;
     std::uint32_t seed = 1;

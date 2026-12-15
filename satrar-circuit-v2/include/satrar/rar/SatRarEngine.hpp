@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 namespace satrar::rar {
@@ -57,6 +58,9 @@ struct SatRarOptions {
     /// Bounded 2-literal GateAlternative probes per (dominator, polarity) in SrarWire mode (0 disables).
     /// Uses 512-bit CircuitSim pair mask `domSimMask & val(l1) & val(l2) == 0` as a sound pre-filter.
     std::size_t maxPairProbes = 0;
+    /// Optional read-only single-revision AIG strash map (packed(la, lb) -> existing NodeId) to prioritize
+    /// 2-literal pair probes that reuse an existing AND gate (costing 1 AND instead of 2).
+    const std::unordered_map<std::uint64_t, aig::NodeId>* strashMap = nullptr;
     /// Harvest up to 2 partial PI witness assignments per run() from non-conflicting BCP probes into CexPatternBank.
     bool collectCex = false;
 };
@@ -83,6 +87,7 @@ struct SatRarStatistics {
     std::size_t subCandidates = 0;
     std::size_t pairProbes = 0;
     std::size_t pairCandidates = 0;
+    std::size_t pairStrashHits = 0;
     unsigned maxDepth = 0;
     std::string limitStep;
     std::string limitScope;

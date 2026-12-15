@@ -24,10 +24,18 @@ All active development lives in [`satrar-circuit-v2`](satrar-circuit-v2/) (`satr
 
 Every result below was verified end-to-end (`Networks are equivalent.`) against the original ITC99 `.bench` via official UC Berkeley ABC (`29950dc`) `&cec` on Apple Silicon macOS with exact latch counts (`b17`: 1,415, `b18`: 3,320, `b19`: 6,642):
 
-| Benchmark | Original AIG | Official ABC Extreme | Stage 8F (Choice) | Stage 8G (P1+P2+P3) | Stage 8H (`mockturtle`+UCB1) | **Stage 8I (Dir#2 + E-Graph + `&rrr`)** | Reduction vs Orig | Improvement vs ABC Extreme | Golden `&cec` |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| **`b17`** | 27,567 | 19,701 | 18,690 | 18,672 | 18,645 | **18,589** (lev 98) | **-32.57%** | **-1,112** | **PASS** |
-| **`b18`** | 81,710 | 55,479 | 52,120 | 51,470 | 51,341 | **51,121** (lev 130) | **-37.44%** | **-4,358** | **PASS** |
-| **`b19`** | 163,520 | 112,254 | 104,949 | 103,259 | 102,786 | **102,272** (lev 135) | **-37.46%** | **-9,982** | **PASS** |
+| Benchmark | Original AIG | Official ABC Extreme (5m) | Stage 8J Single-Shot (Min-Area / Depth-Guarded) | **Stage 8I All-Time Best** | Reduction vs Orig | Improvement vs ABC Extreme | Golden `&cec` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| **`b17`** | 27,567 (lev 93) | 19,701 (lev 101) | **18,891** (lev 109) / 19,289 (lev 96) | **18,589** (lev 98) | **-32.57%** | **-1,112** | **PASS** |
+| **`b18`** | 81,710 (lev 132) | 55,479 (lev 128) | **51,796** (lev 132) / 52,133 (lev 126) | **51,121** (lev 130) | **-37.44%** | **-4,358** | **PASS** |
+| **`b19`** | 163,520 (lev 138) | 112,254 (lev 111) | **105,031** (lev 131) / 109,720 (lev 109) | **102,272** (lev 135) | **-37.46%** | **-9,982** | **PASS** |
 
-See [`satrar-circuit-v2/README.md`](satrar-circuit-v2/README.md) for detailed architecture, build instructions, CLI usage, and how to reproduce Stage 8H / Stage 8I runs.
+### Post-Mapping Hardware Verification & Multi-Suite Generalization (Stage 8J Final Suite)
+
+- **Post-Technology Mapping** (MCNC ASIC `map -a`, FPGA `if -K 4 -a` / `if -K 6 -a`): Stage 8I reduces FPGA 4-LUTs by **24.7%–30.4%**, 6-LUTs by **19.8%–22.6%**, and ASIC standard-cell area by **30.4%–33.9%** (**-6.0% to -8.6%** beyond ABC Extreme), while Stage 8J Depth-Guarded strictly dominates ABC Extreme in both AIG area and depth on all three circuits.
+- **Same-Time Ablation (`b17`, 15m from 19,701)**: `Stage 8J Full` (`18,891`, `-810`) outperforms `Pure ABC` (`19,050`, `-651`, **+24.4%** more net reduction), `w/o SatRAR` (`19,071`, `-630`, **+28.6%**), and `w/o MT+EGraph` (`18,966`, `-735`).
+- **3-Seed Stability (`b17`, 5m × 3 seeds)**: `19,279.3 ± 32.6` (`CV = 0.17%`, 3/3 `&cec = PASS`).
+- **6-Circuit Multi-Suite Generalization (60s, 6/6 `&cec = PASS`)**: Beats strong Pure ABC on all 6 unseen circuits — ITC99 `b14` (`-2.90%`), `b15` (`-3.79%`); ISCAS85 `c3540` (`-0.12%`), `c7552` (`-0.41%`); EPFL `arbiter` (**`-15.79%`**, `-537` ANDs) and `mem_ctrl` (**`-32.14%`**, `-7,334` ANDs).
+- **Publication Figures (300 DPI PNG)**: See [`satrar-circuit-v2/results/final_report_20261215/figures/`](satrar-circuit-v2/results/final_report_20261215/figures/) (`fig1`–`fig8`).
+
+See [`satrar-circuit-v2/README.md`](satrar-circuit-v2/README.md) for detailed architecture, build instructions, CLI usage, and full Stage 8J evaluation tables.

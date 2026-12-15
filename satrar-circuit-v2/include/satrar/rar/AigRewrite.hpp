@@ -29,6 +29,8 @@ public:
     /// Lazy node name formatting (avoids allocating O(N) heap strings per revision).
     [[nodiscard]] std::string name(aig::NodeId id) const;
 
+    [[nodiscard]] const std::unordered_map<std::uint64_t, aig::NodeId>& strashMap() const noexcept { return strash_; }
+
     [[nodiscard]] static std::uint64_t packKey(aig::Literal a, aig::Literal b) noexcept {
         std::uint32_t x = a.raw();
         std::uint32_t y = b.raw();

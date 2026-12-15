@@ -667,7 +667,14 @@ std::vector<Alternative> SatRarEngine::run() {
             struct PairCand {
                 std::size_t a;
                 std::size_t b;
+                bool strashHit;
                 std::uint32_t score;
+            };
+            const auto packPair = [](aig::Literal x, aig::Literal y) noexcept -> std::uint64_t {
+                std::uint32_t rx = x.raw();
+                std::uint32_t ry = y.raw();
+                if (rx > ry) std::swap(rx, ry);
+                return (static_cast<std::uint64_t>(rx) << 32u) | static_cast<std::uint64_t>(ry);
             };
             std::vector<PairCand> pairs;
             pairs.reserve(64);
@@ -679,16 +686,22 @@ std::vector<Alternative> SatRarEngine::run() {
                         continue;
                     }
                     if (!options_.sim->intersectsPair(domSimMask, ca.node, ca.lit.inverted(), cb.node, cb.lit.inverted())) {
-                        pairs.push_back({a, b, pool[a].pop + pool[b].pop});
+                        const bool hit =
+                            options_.strashMap != nullptr && options_.strashMap->count(packPair(ca.lit, cb.lit)) != 0;
+                        pairs.push_back({a, b, hit, pool[a].pop + pool[b].pop});
                     }
                 }
             }
+            const auto pairLess = [](const PairCand& x, const PairCand& y) {
+                if (x.strashHit != y.strashHit) return x.strashHit;
+                return x.score < y.score;
+            };
             if (pairs.size() > options_.maxPairProbes) {
                 std::nth_element(pairs.begin(), pairs.begin() + static_cast<std::ptrdiff_t>(options_.maxPairProbes),
-                                 pairs.end(), [](const PairCand& x, const PairCand& y) { return x.score < y.score; });
+                                 pairs.end(), pairLess);
                 pairs.resize(options_.maxPairProbes);
             }
-            std::sort(pairs.begin(), pairs.end(), [](const PairCand& x, const PairCand& y) { return x.score < y.score; });
+            std::sort(pairs.begin(), pairs.end(), pairLess);
             for (const auto& pc : pairs) {
                 if (baseDead || statistics_.limitReached || cancelled(options_, statistics_, "pair_probe")) {
                     break;
@@ -697,6 +710,7 @@ std::vector<Alternative> SatRarEngine::run() {
                     break;
                 }
                 ++statistics_.pairProbes;
+                if (pc.strashHit) ++statistics_.pairStrashHits;
                 const auto la = pool[pc.a].cand.lit;
                 const auto lb = pool[pc.b].cand.lit;
                 const auto mark = prop.contextLevel();

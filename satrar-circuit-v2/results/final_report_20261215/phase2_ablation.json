@@ -1,0 +1,500 @@
+[
+  {
+    "circuit": "b17",
+    "variant": "pure_abc",
+    "seed": 1,
+    "start_and": 19701,
+    "start_lev": 101,
+    "best_and": 19050,
+    "best_lev": 112,
+    "delta_vs_start": -651,
+    "budget_s": 900,
+    "elapsed_s": 863.96,
+    "final_cec_ok": true,
+    "final_cec_s": 3.72,
+    "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/final_report_20261215/phase2_ablation/b17_pure_abc_s1/b17_pure_abc_best.aag",
+    "trajectory": [
+      {
+        "t_s": 0.0,
+        "and": 19701,
+        "lev": 101,
+        "gen": 0
+      },
+      {
+        "t_s": 70.24,
+        "and": 19594,
+        "lev": 97,
+        "gen": 1
+      },
+      {
+        "t_s": 140.26,
+        "and": 19472,
+        "lev": 101,
+        "gen": 2
+      },
+      {
+        "t_s": 210.14,
+        "and": 19437,
+        "lev": 103,
+        "gen": 3
+      },
+      {
+        "t_s": 276.56,
+        "and": 19302,
+        "lev": 107,
+        "gen": 4
+      },
+      {
+        "t_s": 346.98,
+        "and": 19258,
+        "lev": 107,
+        "gen": 5
+      },
+      {
+        "t_s": 416.77,
+        "and": 19199,
+        "lev": 107,
+        "gen": 6
+      },
+      {
+        "t_s": 486.96,
+        "and": 19180,
+        "lev": 116,
+        "gen": 7
+      },
+      {
+        "t_s": 553.24,
+        "and": 19134,
+        "lev": 111,
+        "gen": 8
+      },
+      {
+        "t_s": 623.28,
+        "and": 19093,
+        "lev": 112,
+        "gen": 9
+      },
+      {
+        "t_s": 692.88,
+        "and": 19071,
+        "lev": 112,
+        "gen": 10
+      },
+      {
+        "t_s": 762.98,
+        "and": 19067,
+        "lev": 112,
+        "gen": 11
+      },
+      {
+        "t_s": 829.09,
+        "and": 19063,
+        "lev": 112,
+        "gen": 12
+      },
+      {
+        "t_s": 860.23,
+        "and": 19050,
+        "lev": 112,
+        "gen": 13
+      }
+    ]
+  },
+  {
+    "circuit": "b17",
+    "variant": "no_satrar",
+    "seed": 1,
+    "start_and": 19701,
+    "start_lev": 101,
+    "best_and": 19071,
+    "best_lev": 110,
+    "delta_vs_start": -630,
+    "budget_s": 900,
+    "elapsed_s": 842.17,
+    "final_cec_ok": true,
+    "final_cec_s": 4.68,
+    "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/final_report_20261215/phase2_ablation/b17_no_satrar_s1/b17_no_satrar_best.aag",
+    "trajectory": [
+      {
+        "t_s": 0.0,
+        "and": 19701,
+        "lev": 101,
+        "gen": 0
+      },
+      {
+        "t_s": 77.33,
+        "and": 19528,
+        "lev": 105,
+        "gen": 1
+      },
+      {
+        "t_s": 154.04,
+        "and": 19454,
+        "lev": 109,
+        "gen": 2
+      },
+      {
+        "t_s": 230.59,
+        "and": 19407,
+        "lev": 122,
+        "gen": 3
+      },
+      {
+        "t_s": 305.61,
+        "and": 19251,
+        "lev": 105,
+        "gen": 4
+      },
+      {
+        "t_s": 382.57,
+        "and": 19179,
+        "lev": 110,
+        "gen": 5
+      },
+      {
+        "t_s": 458.99,
+        "and": 19128,
+        "lev": 110,
+        "gen": 6
+      },
+      {
+        "t_s": 535.27,
+        "and": 19102,
+        "lev": 110,
+        "gen": 7
+      },
+      {
+        "t_s": 608.38,
+        "and": 19100,
+        "lev": 110,
+        "gen": 8
+      },
+      {
+        "t_s": 685.0,
+        "and": 19095,
+        "lev": 110,
+        "gen": 9
+      },
+      {
+        "t_s": 761.2,
+        "and": 19074,
+        "lev": 110,
+        "gen": 10
+      },
+      {
+        "t_s": 837.47,
+        "and": 19071,
+        "lev": 110,
+        "gen": 11
+      }
+    ]
+  },
+  {
+    "circuit": "b17",
+    "variant": "no_mt_eg",
+    "seed": 1,
+    "start_and": 19701,
+    "start_lev": 101,
+    "best_and": 18966,
+    "best_lev": 112,
+    "delta_vs_start": -735,
+    "budget_s": 900,
+    "elapsed_s": 843.89,
+    "final_cec_ok": true,
+    "final_cec_s": 3.87,
+    "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/final_report_20261215/phase2_ablation/b17_no_mt_eg_s1/b17_no_mt_eg_best.aag",
+    "trajectory": [
+      {
+        "t_s": 0.0,
+        "and": 19701,
+        "lev": 101,
+        "gen": 0
+      },
+      {
+        "t_s": 158.66,
+        "and": 19332,
+        "lev": 104,
+        "gen": 1
+      },
+      {
+        "t_s": 276.57,
+        "and": 19234,
+        "lev": 105,
+        "gen": 2
+      },
+      {
+        "t_s": 399.22,
+        "and": 19171,
+        "lev": 109,
+        "gen": 3
+      },
+      {
+        "t_s": 516.32,
+        "and": 19044,
+        "lev": 111,
+        "gen": 4
+      },
+      {
+        "t_s": 661.15,
+        "and": 18994,
+        "lev": 112,
+        "gen": 5
+      },
+      {
+        "t_s": 782.17,
+        "and": 18968,
+        "lev": 112,
+        "gen": 6
+      },
+      {
+        "t_s": 840.01,
+        "and": 18966,
+        "lev": 112,
+        "gen": 7
+      }
+    ]
+  },
+  {
+    "circuit": "b18",
+    "variant": "pure_abc",
+    "seed": 1,
+    "start_and": 55479,
+    "start_lev": 128,
+    "best_and": 51327,
+    "best_lev": 130,
+    "delta_vs_start": -4152,
+    "budget_s": 1500,
+    "elapsed_s": 1447.27,
+    "final_cec_ok": true,
+    "final_cec_s": 16.4,
+    "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/final_report_20261215/phase2_ablation/b18_pure_abc_s1/b18_pure_abc_best.aag",
+    "trajectory": [
+      {
+        "t_s": 0.0,
+        "and": 55479,
+        "lev": 128,
+        "gen": 0
+      },
+      {
+        "t_s": 140.66,
+        "and": 53559,
+        "lev": 128,
+        "gen": 1
+      },
+      {
+        "t_s": 277.8,
+        "and": 53166,
+        "lev": 129,
+        "gen": 2
+      },
+      {
+        "t_s": 416.19,
+        "and": 53006,
+        "lev": 129,
+        "gen": 3
+      },
+      {
+        "t_s": 544.85,
+        "and": 52428,
+        "lev": 129,
+        "gen": 4
+      },
+      {
+        "t_s": 681.17,
+        "and": 52155,
+        "lev": 129,
+        "gen": 5
+      },
+      {
+        "t_s": 816.6,
+        "and": 51892,
+        "lev": 132,
+        "gen": 6
+      },
+      {
+        "t_s": 951.81,
+        "and": 51853,
+        "lev": 132,
+        "gen": 7
+      },
+      {
+        "t_s": 1077.32,
+        "and": 51551,
+        "lev": 130,
+        "gen": 8
+      },
+      {
+        "t_s": 1209.65,
+        "and": 51456,
+        "lev": 130,
+        "gen": 9
+      },
+      {
+        "t_s": 1342.9,
+        "and": 51400,
+        "lev": 130,
+        "gen": 10
+      },
+      {
+        "t_s": 1430.83,
+        "and": 51327,
+        "lev": 130,
+        "gen": 11
+      }
+    ]
+  },
+  {
+    "circuit": "b18",
+    "variant": "no_satrar",
+    "seed": 1,
+    "start_and": 55479,
+    "start_lev": 128,
+    "best_and": 51410,
+    "best_lev": 133,
+    "delta_vs_start": -4069,
+    "budget_s": 1500,
+    "elapsed_s": 1428.02,
+    "final_cec_ok": true,
+    "final_cec_s": 16.44,
+    "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/final_report_20261215/phase2_ablation/b18_no_satrar_s1/b18_no_satrar_best.aag",
+    "trajectory": [
+      {
+        "t_s": 0.0,
+        "and": 55479,
+        "lev": 128,
+        "gen": 0
+      },
+      {
+        "t_s": 169.12,
+        "and": 53284,
+        "lev": 129,
+        "gen": 1
+      },
+      {
+        "t_s": 331.4,
+        "and": 52802,
+        "lev": 129,
+        "gen": 2
+      },
+      {
+        "t_s": 493.44,
+        "and": 52613,
+        "lev": 131,
+        "gen": 3
+      },
+      {
+        "t_s": 647.35,
+        "and": 51995,
+        "lev": 136,
+        "gen": 4
+      },
+      {
+        "t_s": 808.26,
+        "and": 51725,
+        "lev": 135,
+        "gen": 5
+      },
+      {
+        "t_s": 967.22,
+        "and": 51589,
+        "lev": 135,
+        "gen": 6
+      },
+      {
+        "t_s": 1125.88,
+        "and": 51526,
+        "lev": 133,
+        "gen": 7
+      },
+      {
+        "t_s": 1276.07,
+        "and": 51499,
+        "lev": 133,
+        "gen": 8
+      },
+      {
+        "t_s": 1411.54,
+        "and": 51410,
+        "lev": 133,
+        "gen": 9
+      }
+    ]
+  },
+  {
+    "circuit": "b19",
+    "variant": "pure_abc",
+    "seed": 1,
+    "start_and": 112254,
+    "start_lev": 111,
+    "best_and": 103807,
+    "best_lev": 136,
+    "delta_vs_start": -8447,
+    "budget_s": 2100,
+    "elapsed_s": 2044.53,
+    "final_cec_ok": true,
+    "final_cec_s": 74.81,
+    "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/final_report_20261215/phase2_ablation/b19_pure_abc_s1/b19_pure_abc_best.aag",
+    "trajectory": [
+      {
+        "t_s": 0.0,
+        "and": 112254,
+        "lev": 111,
+        "gen": 0
+      },
+      {
+        "t_s": 228.56,
+        "and": 108878,
+        "lev": 118,
+        "gen": 1
+      },
+      {
+        "t_s": 454.58,
+        "and": 107933,
+        "lev": 126,
+        "gen": 2
+      },
+      {
+        "t_s": 679.61,
+        "and": 107529,
+        "lev": 127,
+        "gen": 3
+      },
+      {
+        "t_s": 890.5,
+        "and": 106034,
+        "lev": 127,
+        "gen": 4
+      },
+      {
+        "t_s": 1117.35,
+        "and": 105444,
+        "lev": 126,
+        "gen": 5
+      },
+      {
+        "t_s": 1339.94,
+        "and": 104768,
+        "lev": 131,
+        "gen": 6
+      },
+      {
+        "t_s": 1564.12,
+        "and": 104601,
+        "lev": 132,
+        "gen": 7
+      },
+      {
+        "t_s": 1769.73,
+        "and": 103948,
+        "lev": 135,
+        "gen": 8
+      },
+      {
+        "t_s": 1969.65,
+        "and": 103807,
+        "lev": 136,
+        "gen": 9
+      }
+    ]
+  }
+]

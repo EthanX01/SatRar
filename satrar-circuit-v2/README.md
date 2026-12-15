@@ -14,10 +14,11 @@ Gate-native **SatRAR** search and **AIG-native evolutionary logic optimizer** su
   - Words `12..15` (256 bits): dynamic `CexPatternBank` ring buffer populated from non-conflicting gate-native BCP probe witnesses and re-simulated cleanly on each new revision (100% sound reject filter).
 - **`SatRarEngine`**:
   - 1-literal `SrarWire` and bounded 1024-bit sim-filtered 2-literal `SrarGate` pair probing (`--max-pair-probes N`, gated on `releaseHint >= 2` pins).
+  - **Stage 8J Tiered Strash-Ranked Pair Probes (`--tiered-pair-probes`)**: Ranks 2-literal pairs by `(strashHit desc, simPop asc)` via read-only `AigRewrite::strashMap()` and scales probe budget by effective MFFC release (`effRelease==2 -> <=4`, `==3 -> <=8`, `>=4 -> maxPairProbes`). Controlled 3-seed A/B on fresh `b17` (15s) improved mean reduction by **+49.0%** (`228.0 -> 339.7`) and throughput by **2.0×** (`1,483 -> 2,989 q/s`) while cutting pair probes by **67%**.
   - Supports both dominator `sa0` and `sa1` polarities and direct redundancy removal (`--direct-redundancy`).
 - **`AigRewrite` & `Optimizer`**:
   - Sparse 2-input AIG overlay with online strashing, O(1) associative strash probing, exact fanout maintenance, cycle rejection, and cascading collapse.
-  - Lock-free multi-threaded pin-batch search (`--threads 8`), adaptive batch sizing (`--adaptive-batch`), and **Disjoint-Cone Multi-Move Batch Commit** (`--max-batch-commit 8`, verifying disjoint `TFO`/`TFI`/`affectedVariables` before merging multiple positive-gain moves into one sparse rewrite & rebuild).
+  - Lock-free multi-threaded pin-batch search (`--threads 8`), adaptive batch sizing (`--adaptive-batch`), **Disjoint-Cone Multi-Move Batch Commit** (`--max-batch-commit 8`), and **Stage 8J Stall-Gated Causal Lookahead2** (`--lookahead-stall-rounds K`, keeping high-potential zero-gain pairs with `unlockedMffc >= 4 || newlySingleUse >= 3` and passing `CexPatternBank` into hop-2 children).
   - Checkpoint-only ABC `&cec` certification (`--checkpoint-only-cec`, default) with automatic rollback to the last certified circuit on failure; pass `--step-cec` for strict per-step addition/removal `&cec`.
 
 ### 2. Orthogonal Structural Kick Tools (`tools/`)
@@ -32,7 +33,9 @@ Both standalone C++17 tools preserve the exact sequential `.aag` combinational b
 ### 3. Evolutionary Optimization Pipelines (`scripts/`)
 - **`scripts/stage8g_evolve.py`**: Parallel ABC fast kicks + pre-collapse + Top-2 SatRAR (`--max-pair-probes 16`) + Choice Network (`fraig_store`/`fraig_restore`) + Best-Parent Guard + `&rrr2`.
 - **`scripts/stage8h_evolve.py`**: Adds the 4 EPFL `mockturtle` orthogonal kicks, removes slow `deepsyn_I1` timeouts, adds a **UCB1 adaptive kick scheduler** (5-arm parallel slate guaranteeing $\ge 2$ `mockturtle` + $\ge 2$ ABC arms), and upgrades Choice Network to 3 choice-safe extractors (`if4_a`, `if4_mfs2`, `if4_fx`).
-- **`scripts/stage8i_dir2_dir3.py`**: Combines **Direction #2** (1024-bit CEX-guided `satrar_v2` + `--max-pair-probes 32` + `--max-batch-commit 8`), **Direction #3A** (`egraph_kick` distributive/XOR/MUX perturbation), **Direction #3B** (8-thread partitioned multi-add randomized transduction via UC Berkeley ABC `&rrr -X 1/-X 2 -Y 1/-Y 2 -J 8`, alternating distance `-Z 0` and level `-Z 1` partitions with exact sequential latch restoration), EPFL `mockturtle` (`win_exact`, `xag_npn`), ABC kicks, and Choice Network crossover.
+- **`scripts/stage8i_dir2_dir3.py`**: Combines **Direction #2** (1024-bit CEX-guided `satrar_v2` + `--max-pair-probes 32` + `--max-batch-commit 8`), **Direction #3A** (`egraph_kick` distributive/XOR/MUX perturbation), **Direction #3B** (8-thread partitioned multi-add randomized transduction via UC Berkeley ABC `&rrr -X 1/-X 2 -Y 1/-Y 2 -J 8`), EPFL `mockturtle` (`win_exact`, `xag_npn`), ABC kicks, and Choice Network crossover.
+- **`scripts/stage8j_evolve.py`**: Reproducible, fail-closed Stage 8J runner featuring relative paths + CLI/env overrides, global deadline clamping, **SHA-256 content-hash Choice parent deduplication**, **Dual Pareto Archive** (`*_stage8j_best.aag` + `*_stage8j_depth_guarded.aag`), level-partitioned `&rrr -Z 1` + `rrr2_X5_Y2` rotation (0 timeouts), tiered strash-ranked pair probes + stall-gated Lookahead2, and non-zero exit if any final golden `&cec` fails.
+- **`scripts/final_report_suite.py`** & **`scripts/plot_final_report_figures.py`**: Automated post-mapping hardware evaluation (4-LUT / 6-LUT / MCNC ASIC), same-time Pure ABC & leave-one-out ablations, 3-seed stability, 6-circuit multi-suite generalization, and 8 publication-grade 300 DPI PNG figures (`results/final_report_20261215/figures/`).
 
 ---
 
@@ -96,12 +99,16 @@ SATRAR_ABC_EXE=/path/to/abc ./satrar-circuit-v2/build-macos/satrar_v2 rar_optimi
   --limit-seconds 60
 ```
 
-### Evolutionary Pipelines (Stage 8H & Stage 8I)
+### Evolutionary Pipelines (Stage 8J & Final Evaluation Suite)
 ```bash
 SATRAR_ABC_EXE=/path/to/abc \
 SATRAR_MOCKTURTLE_KICK=/path/to/mockturtle_kick \
 SATRAR_EGRAPH_KICK=/path/to/egraph_kick \
-  python3 satrar-circuit-v2/scripts/stage8i_dir2_dir3.py --circuits b17 b18 b19
+  python3 satrar-circuit-v2/scripts/stage8j_evolve.py \
+    --start-mode abc_extreme --circuits b17 b18 b19
+
+# Run full post-mapping + ablation + 3-seed + 6-circuit generalization suite
+python3 satrar-circuit-v2/scripts/final_report_suite.py
 ```
 
 ---
@@ -110,10 +117,45 @@ SATRAR_EGRAPH_KICK=/path/to/egraph_kick \
 
 All final `.aag` circuits are verified end-to-end against `satrar-cpp/benchmarks/inputs/itc99/{b17,b18,b19}.bench` using official UC Berkeley ABC (`29950dc`) `&cec` with exact latch preservation:
 
-| Circuit | Orig AIG | ABC Extreme | Stage 8G | Stage 8H | **Stage 8I Best** | Level | Latches | Reduction vs Orig | Golden `&cec` | Certified Output |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: | :--- |
-| **`b17`** | 27,567 | 19,701 | 18,672 | 18,645 | **18,589** | 98 | 1,415 | **-32.57%** | **PASS** | `results/stage8i_dir2_dir3_20261214/b17/b17_stage8i_best.aag` |
-| **`b18`** | 81,710 | 55,479 | 51,470 | 51,341 | **51,121** | 130 | 3,320 | **-37.44%** | **PASS** | `results/stage8i_dir2_dir3_20261214/b18/b18_stage8i_best.aag` |
-| **`b19`** | 163,520 | 112,254 | 103,259 | 102,786 | **102,272** | 135 | 6,642 | **-37.46%** | **PASS** | `results/stage8i_dir2_dir3_20261214/b19/b19_stage8i_best.aag` |
+| Circuit | Orig AIG | ABC Extreme (5m) | Stage 8J Depth-Guarded | Stage 8J Min-Area | **Stage 8I All-Time Best** | Latches | Reduction vs Orig | Golden `&cec` | Certified Output |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: | :--- |
+| **`b17`** | 27,567 (L=93) | 19,701 (L=101) | 19,289 (**L=96**) | **18,891** (L=109) | **18,589** (L=98) | 1,415 | **-32.57%** | **PASS** | `results/stage8i_dir2_dir3_20261214/b17/b17_stage8i_best.aag` |
+| **`b18`** | 81,710 (L=132) | 55,479 (L=128) | 52,133 (**L=126**) | **51,796** (L=132) | **51,121** (L=130) | 3,320 | **-37.44%** | **PASS** | `results/stage8i_dir2_dir3_20261214/b18/b18_stage8i_best.aag` |
+| **`b19`** | 163,520 (L=138) | 112,254 (L=111) | 109,720 (**L=109**) | **105,031** (L=131) | **102,272** (L=135) | 6,642 | **-37.46%** | **PASS** | `results/stage8i_dir2_dir3_20261214/b19/b19_stage8i_best.aag` |
+
+### Post-Technology-Mapping Hardware Evaluation (`results/final_report_20261215/phase1_techmap.json`)
+
+| Circuit | Variant | AIG AND (Lev) | FPGA 4-LUT (Lev) | FPGA 6-LUT (Lev) | MCNC ASIC Area (Delay) |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| **`b17`** | Original | 27,567 (93) | 10,428 (50) | 6,855 (46) | 47,134 (194.4) |
+| **`b17`** | ABC Extreme | 19,701 (101) | 8,075 (61) | 5,614 (55) | 34,881 (231.9) |
+| **`b17`** | Stage 8J-DG | 19,289 (**96**) | 8,078 (**57**) | 5,691 (**54**) | 34,156 (**226.7**) |
+| **`b17`** | **Stage 8I Best** | **18,589** (98) | **7,857** (61) | **5,495** (53) | **32,789** (248.9) |
+| **`b18`** | Original | 81,710 (132) | 28,170 (47) | 18,012 (42) | 142,186 (287.0) |
+| **`b18`** | ABC Extreme | 55,479 (128) | 21,251 (51) | 14,880 (41) | 101,960 (280.4) |
+| **`b18`** | Stage 8J-DG | 52,133 (**126**) | 19,991 (59) | 14,227 (45) | 96,234 (**274.9**) |
+| **`b18`** | **Stage 8I Best** | **51,121** (130) | **19,619** (57) | **13,947** (46) | **94,348** (**278.8**) |
+| **`b19`** | Original | 163,520 (138) | 56,058 (47) | 35,818 (41) | 283,844 (279.5) |
+| **`b19`** | ABC Extreme | 112,254 (111) | 43,609 (52) | 30,346 (42) | 205,451 (249.8) |
+| **`b19`** | Stage 8J Min-Area | 105,031 (131) | 41,093 (56) | 28,901 (47) | 193,188 (**236.2**) |
+| **`b19`** | **Stage 8I Best** | **102,272** (135) | **39,843** (57) | **28,408** (51) | **187,704** (257.4) |
+
+### Multi-Suite Generalization (`results/final_report_20261215/phase3b_generalization.json`, 60s, 6/6 `&cec = PASS`)
+
+| Circuit | Suite | Original AIG | Strong Pure ABC | **Stage 8J** | Extra vs ABC | Total vs Orig | `&cec` |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | :---: |
+| `b14` | ITC99 | 6,070 | 2,792 | **2,711** | **-2.90%** (-81) | -55.34% | PASS |
+| `b15` | ITC99 | 8,448 | 6,651 | **6,399** | **-3.79%** (-252) | -24.25% | PASS |
+| `c3540` | ISCAS85 | 1,038 | 858 | **857** | **-0.12%** (-1) | -17.44% | PASS |
+| `c7552` | ISCAS85 | 2,074 | 1,224 | **1,219** | **-0.41%** (-5) | -41.22% | PASS |
+| `arbiter` | EPFL | 11,839 | 3,401 | **2,864** | **-15.79%** (-537) | -75.81% | PASS |
+| `mem_ctrl` | EPFL | 46,836 | 22,819 | **15,485** | **-32.14%** (-7,334) | -66.94% | PASS |
+
+### Same-Time Ablation & 3-Seed Stability (`results/final_report_20261215/`)
+
+- **`b17` 15m Leave-One-Out Ablation** (start `19,701`): `w/o SatRAR` `19,071` (`-630`) < `Pure ABC` `19,050` (`-651`) < `w/o MT+EGraph` `18,966` (`-735`) < **`Stage 8J Full` `18,891` (`-810`)** (**+24.4%** more net reduction than same-time Pure ABC, **+28.6%** over `w/o SatRAR`).
+- **`b18` / `b19` Scaling Analysis**: Stage 8J leads same-time Pure ABC in Gen 1 (`+336` / `+347`), after which running 4× SatRAR per generation consumed `41–51%` of total wall time and reduced `&rrr` generations from `9–11` down to `4` (Pure ABC 25m/35m reached `51,327` / `103,807` vs Stage 8J 4-gen `51,796` / `105,031`, while cumulative Stage 8I reached **`51,121` / `102,272`**). Reducing SatRAR invocation cadence to 1× post-Choice on >50k-gate circuits is the next scheduled budget optimization.
+- **`b17` 3-Seed Stability** (5m × 3 seeds from `19,701`): `[19248, 19313, 19277]` → **`19,279.3 ± 32.6`** (`CV = 0.17%`, 3/3 `&cec = PASS`).
+- **Presentation Figures (300 DPI PNG)**: [`results/final_report_20261215/figures/`](results/final_report_20261215/figures/) (`fig1_system_architecture.png` through `fig8_generalization_and_seeds.png`).
 
 Additional references: [optimization roadmap](docs/OPTIMIZATION_ROADMAP.md), [implementation status](docs/V2_STATUS.md), and [Git & device handoff workflow](../docs/GIT_WORKFLOW.md).

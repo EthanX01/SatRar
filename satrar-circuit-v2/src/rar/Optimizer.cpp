@@ -545,6 +545,9 @@ struct Metrics {
     std::size_t pairProbes = 0;
     std::size_t pairFound = 0;
     std::size_t pairCommitted = 0;
+    std::size_t pairStrashHits = 0;
+    std::size_t zeroPairKept = 0;
+    std::size_t lookaheadStallSkipped = 0;
     std::size_t cexHarvested = 0;
     std::size_t batchRounds = 0;
     std::size_t batchExtraCommits = 0;
@@ -626,6 +629,8 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
             std::size_t previewCycleRejected = 0;
             std::size_t pairProbes = 0;
             std::size_t pairFound = 0;
+            std::size_t pairStrashHits = 0;
+            std::size_t zeroPairKept = 0;
             std::vector<std::vector<std::pair<std::uint32_t, bool>>> cexSamples;
         };
         std::vector<PinOut> perPin(pins.size());
@@ -716,11 +721,18 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                     };
                     auto search = searchOptions(options, queryDeadline);
                     search.sim = simPtr;
+                    search.strashMap = revision.aigIndex ? &revision.aigIndex->strashMap() : nullptr;
                     search.collectCex = (simPtr != nullptr && hop == 1 && local.cexSamples.size() < 4);
                     if (options.maxPairProbes > 0 && hop == 1) {
                         const int effRelease = hint + (stuck == analysis::StuckAt::Zero ? otherHint : 0);
                         if (effRelease >= 2) {
-                            search.maxPairProbes = options.maxPairProbes;
+                            if (options.tieredPairProbes) {
+                                if (effRelease == 2) search.maxPairProbes = std::min<std::size_t>(options.maxPairProbes, 4);
+                                else if (effRelease == 3) search.maxPairProbes = std::min<std::size_t>(options.maxPairProbes, 8);
+                                else search.maxPairProbes = options.maxPairProbes;
+                            } else {
+                                search.maxPairProbes = options.maxPairProbes;
+                            }
                         }
                     }
                     const bool useFullDual =
@@ -739,6 +751,7 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                         local.simFiltered += s.simFiltered;
                         local.pairProbes += s.pairProbes;
                         local.pairFound += s.pairCandidates;
+                        local.pairStrashHits += s.pairStrashHits;
                         for (const auto& sample : s.cexSamples) {
                             if (local.cexSamples.size() < 4) {
                                 local.cexSamples.push_back(sample);
@@ -800,7 +813,11 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                         auto keyText = canonicalKey(revision.circuit(), alternative);
                         const auto& estimate = preview(alternative, keyText);
                         if (!estimate.valid) continue;
-                        if (pairProbe && estimate.gain <= 0) continue;
+                        const bool keepZeroPair =
+                            pairProbe && options.policy == OptimizeOptions::Policy::Lookahead2 && hop == 1 &&
+                            estimate.gain == 0 && (estimate.unlockedMffc >= 4 || estimate.newlySingleUse >= 3);
+                        if (pairProbe && estimate.gain <= 0 && !keepZeroPair) continue;
+                        if (keepZeroPair) ++local.zeroPairKept;
                         const auto* stage = directRemoval ? "direct" : pairProbe ? "pair" : lateL1Used ? "l1" : "full";
                         scored.push_back({&alternative, std::move(keyText), &estimate, directRemoval, stage});
                         ++kept;
@@ -878,6 +895,8 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
             metrics.previewCycleRejected += m.previewCycleRejected;
             metrics.pairProbes += m.pairProbes;
             metrics.pairFound += m.pairFound;
+            metrics.pairStrashHits += m.pairStrashHits;
+            metrics.zeroPairKept += m.zeroPairKept;
             for (const auto& sample : m.cexSamples) {
                 if (result.cexSamples.size() < 16) {
                     result.cexSamples.push_back(sample);
@@ -983,10 +1002,17 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
             };
             auto search = searchOptions(options, queryDeadline);
             search.sim = simPtr;
+            search.strashMap = revision.aigIndex ? &revision.aigIndex->strashMap() : nullptr;
             if (options.maxPairProbes > 0 && hop == 1) {
                 const int effRelease = hint + (stuck == analysis::StuckAt::Zero ? otherHint : 0);
                 if (effRelease >= 2) {
-                    search.maxPairProbes = options.maxPairProbes;
+                    if (options.tieredPairProbes) {
+                        if (effRelease == 2) search.maxPairProbes = std::min<std::size_t>(options.maxPairProbes, 4);
+                        else if (effRelease == 3) search.maxPairProbes = std::min<std::size_t>(options.maxPairProbes, 8);
+                        else search.maxPairProbes = options.maxPairProbes;
+                    } else {
+                        search.maxPairProbes = options.maxPairProbes;
+                    }
                 }
             }
             const bool useFullDual =
@@ -1158,7 +1184,11 @@ SearchResult searchPins(Revision& revision, const std::vector<PinKey>& pins, con
                 auto keyText = canonicalKey(revision.circuit(), alternative);
                 const auto& estimate = preview(alternative, keyText);
                 if (!estimate.valid) continue;
-                if (pairProbe && estimate.gain <= 0) continue;
+                const bool keepZeroPair =
+                    pairProbe && options.policy == OptimizeOptions::Policy::Lookahead2 && hop == 1 &&
+                    estimate.gain == 0 && (estimate.unlockedMffc >= 4 || estimate.newlySingleUse >= 3);
+                if (pairProbe && estimate.gain <= 0 && !keepZeroPair) continue;
+                if (keepZeroPair) ++metrics.zeroPairKept;
                 const bool deep = !lateL1Used && !lateSubUsed &&
                                   std::binary_search(stats.deepAlternativeIndices.begin(), stats.deepAlternativeIndices.end(), i);
                 const auto* stage = directRemoval ? "direct" : pairProbe ? "pair" : lateL1Used ? "l1" : lateSubUsed ? "sub" : deep ? "deep" : tiered ? "shallow" : "full";
@@ -1290,14 +1320,18 @@ struct ChosenPaths {
 ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey>& firstPins,
                         const Revision& parent, const PinQueue& queue, const OptimizeOptions& options,
                         Clock::time_point deadline, std::size_t round, Metrics& metrics,
-                        std::ostream* candidates, bool fullDualPolarity = false, ThreadPool* pool = nullptr) {
+                        std::ostream* candidates, bool fullDualPolarity = false, ThreadPool* pool = nullptr,
+                        bool allowLookahead = true, const analysis::CexPatternBank* cexBank = nullptr) {
     ChosenPaths chosen;
     auto& paths = chosen.paths;
     for (const auto& move : moves) {
         if (move.gain > 0) paths.push_back({&move, std::nullopt, move.gain});
     }
     const bool skipLookaheadForPositive = options.greedyOnPositive && !paths.empty();
-    if (options.policy == OptimizeOptions::Policy::Lookahead2 && !skipLookaheadForPositive) {
+    if (options.policy == OptimizeOptions::Policy::Lookahead2 && !skipLookaheadForPositive && !allowLookahead) {
+        ++metrics.lookaheadStallSkipped;
+    }
+    if (options.policy == OptimizeOptions::Policy::Lookahead2 && !skipLookaheadForPositive && allowLookahead) {
         const auto lookaheadStart = Clock::now();
         int cachedBestGain = -1000000;
         const auto negBucketIndex = [](const Move& move) -> std::size_t {
@@ -1335,7 +1369,7 @@ ChosenPaths choosePaths(const std::vector<Move>& moves, const std::vector<PinKey
             auto child = std::make_unique<Revision>(
                 std::move(childCircuit), options.cacheDominatorProjections, parent.aigMode, std::string{},
                 options.enableSimFilter, static_cast<std::uint64_t>(options.seed) * 1315423911ULL + round + slotIndex,
-                std::move(childTopo));
+                std::move(childTopo), cexBank);
             const double rebuildS = elapsed(rebuildStart);
             metrics.revisionRebuild += rebuildS;
             ++metrics.revisionRebuilds;
@@ -2097,16 +2131,21 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
                 ++metrics.cexHarvested;
             }
         }
+        const bool allowLookaheadThisRound =
+            options.lookaheadStallRounds == 0 ||
+            (consecutiveEmptyRounds > 0 && (consecutiveEmptyRounds % options.lookaheadStallRounds == 0));
         auto chosen = choosePaths(first.moves, pins, *current, queue, options, batchUntil,
-                                  summary.rounds, metrics, candidates, fullDualPolarity, &pool);
+                                  summary.rounds, metrics, candidates, fullDualPolarity, &pool,
+                                  allowLookaheadThisRound, options.enableSimFilter ? &cexBank : nullptr);
         const auto& paths = chosen.paths;
         for (std::size_t i = first.consumed; i < pins.size(); ++i) queue.retry(*current, pins[i]);
         bool accepted = false;
         std::size_t attempts = 0;
 
-        // Disjoint-cone multi-move sparse batch commit in Greedy checkpoint-only AIG mode (DAC'24 idea).
-        if (options.policy == OptimizeOptions::Policy::Greedy && options.checkpointOnlyCec && aigMode &&
-            options.maxBatchCommit > 1 && paths.size() > 1 && options.checkpointEveryCommits > 1) {
+        // Disjoint-cone multi-move sparse batch commit in Greedy / greedyOnPositive checkpoint-only AIG mode (DAC'24 idea).
+        if ((options.policy == OptimizeOptions::Policy::Greedy || options.greedyOnPositive) &&
+            options.checkpointOnlyCec && aigMode && options.maxBatchCommit > 1 && paths.size() > 1 &&
+            options.checkpointEveryCommits > 1) {
             const auto& circ = current->circuit();
             const auto& nodes = circ.nodes();
             const std::size_t nNodes = nodes.size();
@@ -2640,6 +2679,9 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
         << " pair_probes=" << metrics.pairProbes
         << " pair_found=" << metrics.pairFound
         << " pair_committed=" << metrics.pairCommitted
+        << " pair_strash_hits=" << metrics.pairStrashHits
+        << " zero_pair_kept=" << metrics.zeroPairKept
+        << " lookahead_stall_skipped=" << metrics.lookaheadStallSkipped
         << " cex_harvested=" << metrics.cexHarvested
         << " batch_rounds=" << metrics.batchRounds
         << " batch_extra_commits=" << metrics.batchExtraCommits << '\n';
@@ -2746,6 +2788,10 @@ int runOptimizeCommand(int argc, char** argv) {
             options.greedyOnPositive = true;
         } else if (flag == "--max-pair-probes") {
             options.maxPairProbes = std::stoull(need());
+        } else if (flag == "--tiered-pair-probes") {
+            options.tieredPairProbes = true;
+        } else if (flag == "--lookahead-stall-rounds") {
+            options.lookaheadStallRounds = std::stoull(need());
         } else if (flag == "--max-batch-commit") {
             options.maxBatchCommit = std::max<std::size_t>(1, std::stoull(need()));
         } else if (flag == "--max-commits" || flag == "--defer-rounds") options.maxCommits = std::stoull(need());

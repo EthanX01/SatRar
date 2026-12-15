@@ -1,0 +1,173 @@
+{
+  "b17": {
+    "original": {
+      "aig_and": 27567,
+      "aig_lev": 93,
+      "lut4": 10428,
+      "lut4_lev": 50,
+      "lut6": 6855,
+      "lut6_lev": 46,
+      "asic_gates": 18149,
+      "asic_area": 47134.0,
+      "asic_delay": 194.4
+    },
+    "abc_extreme": {
+      "aig_and": 19701,
+      "aig_lev": 101,
+      "lut4": 8075,
+      "lut4_lev": 61,
+      "lut6": 5614,
+      "lut6_lev": 55,
+      "asic_gates": 14314,
+      "asic_area": 34881.0,
+      "asic_delay": 231.9
+    },
+    "stage8j_dg": {
+      "aig_and": 19289,
+      "aig_lev": 96,
+      "lut4": 8078,
+      "lut4_lev": 57,
+      "lut6": 5691,
+      "lut6_lev": 54,
+      "asic_gates": 13983,
+      "asic_area": 34156.0,
+      "asic_delay": 226.7
+    },
+    "stage8j_best": {
+      "aig_and": 18891,
+      "aig_lev": 109,
+      "lut4": 7996,
+      "lut4_lev": 68,
+      "lut6": 5597,
+      "lut6_lev": 57,
+      "asic_gates": 13648,
+      "asic_area": 33419.0,
+      "asic_delay": 253.6
+    },
+    "stage8i_best": {
+      "aig_and": 18589,
+      "aig_lev": 98,
+      "lut4": 7857,
+      "lut4_lev": 61,
+      "lut6": 5495,
+      "lut6_lev": 53,
+      "asic_gates": 13415,
+      "asic_area": 32789.0,
+      "asic_delay": 248.9
+    }
+  },
+  "b18": {
+    "original": {
+      "aig_and": 81710,
+      "aig_lev": 132,
+      "lut4": 28170,
+      "lut4_lev": 47,
+      "lut6": 18012,
+      "lut6_lev": 42,
+      "asic_gates": 56100,
+      "asic_area": 142186.0,
+      "asic_delay": 287.0
+    },
+    "abc_extreme": {
+      "aig_and": 55479,
+      "aig_lev": 128,
+      "lut4": 21251,
+      "lut4_lev": 51,
+      "lut6": 14880,
+      "lut6_lev": 41,
+      "asic_gates": 40700,
+      "asic_area": 101960.0,
+      "asic_delay": 280.4
+    },
+    "stage8j_dg": {
+      "aig_and": 52133,
+      "aig_lev": 126,
+      "lut4": 19991,
+      "lut4_lev": 59,
+      "lut6": 14227,
+      "lut6_lev": 45,
+      "asic_gates": 38777,
+      "asic_area": 96234.0,
+      "asic_delay": 274.9
+    },
+    "stage8j_best": {
+      "aig_and": 51796,
+      "aig_lev": 132,
+      "lut4": 19834,
+      "lut4_lev": 60,
+      "lut6": 14075,
+      "lut6_lev": 48,
+      "asic_gates": 38326,
+      "asic_area": 95502.0,
+      "asic_delay": 281.8
+    },
+    "stage8i_best": {
+      "aig_and": 51121,
+      "aig_lev": 130,
+      "lut4": 19619,
+      "lut4_lev": 57,
+      "lut6": 13947,
+      "lut6_lev": 46,
+      "asic_gates": 37874,
+      "asic_area": 94348.0,
+      "asic_delay": 278.8
+    }
+  },
+  "b19": {
+    "original": {
+      "aig_and": 163520,
+      "aig_lev": 138,
+      "lut4": 56058,
+      "lut4_lev": 47,
+      "lut6": 35818,
+      "lut6_lev": 41,
+      "asic_gates": 111492,
+      "asic_area": 283844.0,
+      "asic_delay": 279.5
+    },
+    "abc_extreme": {
+      "aig_and": 112254,
+      "aig_lev": 111,
+      "lut4": 43609,
+      "lut4_lev": 52,
+      "lut6": 30346,
+      "lut6_lev": 42,
+      "asic_gates": 82719,
+      "asic_area": 205451.0,
+      "asic_delay": 249.8
+    },
+    "stage8j_dg": {
+      "aig_and": 109720,
+      "aig_lev": 109,
+      "lut4": 42870,
+      "lut4_lev": 51,
+      "lut6": 29832,
+      "lut6_lev": 43,
+      "asic_gates": 80761,
+      "asic_area": 200934.0,
+      "asic_delay": 262.4
+    },
+    "stage8j_best": {
+      "aig_and": 105031,
+      "aig_lev": 131,
+      "lut4": 41093,
+      "lut4_lev": 56,
+      "lut6": 28901,
+      "lut6_lev": 47,
+      "asic_gates": 78107,
+      "asic_area": 193188.0,
+      "asic_delay": 236.2
+    },
+    "stage8i_best": {
+      "aig_and": 102272,
+      "aig_lev": 135,
+      "lut4": 39843,
+      "lut4_lev": 57,
+      "lut6": 28408,
+      "lut6_lev": 51,
+      "asic_gates": 75917,
+      "asic_area": 187704.0,
+      "asic_delay": 257.4
+    }
+  }
+}
