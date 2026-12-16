@@ -123,14 +123,16 @@ python3 satrar-circuit-v2/scripts/final_report_suite.py
 
 All final `.aag` circuits are verified end-to-end against `satrar-cpp/benchmarks/inputs/itc99/{b17,b18,b19}.bench` using official UC Berkeley ABC (`29950dc`) `&cec` with exact latch preservation:
 
-| Circuit | Orig AIG | ABC Extreme (5m) | Stage 8I Best | **Stage 9 / 9X All-Time Best** | Latches | Reduction vs Orig | Improvement vs ABC | Golden `&cec` |
+| Circuit | Orig AIG | ABC Extreme (5m) | Stage 8I Best | **Stage 9X v2 All-Time Best** | Latches | Reduction vs Orig | Improvement vs ABC | Golden `&cec` |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| **`b17`** | 27,567 (L=93) | 19,701 (L=101) | 18,589 (L=98) | **17,569** (L=90) *(Stage 9X v2)* | 1,415 | **-36.27%** | **-2,132** | **PASS** |
-| **`b18`** | 81,710 (L=132) | 55,479 (L=128) | 51,121 (L=130) | **51,080** (L=130) *(Stage 9)* | 3,320 | **-37.49%** | **-4,399** | **PASS** |
-| **`b19`** | 163,520 (L=138) | 112,254 (L=111) | 102,272 (L=135) | **102,215** (L=135) *(Stage 9)* | 6,642 | **-37.49%** | **-10,039** | **PASS** |
+| **`b17`** | 27,567 (L=93) | 19,701 (L=101) | 18,589 (L=98) | **17,569** (L=90) *(20m)* | 1,415 | **-36.27%** | **-2,132 (-10.82%)** | **PASS** |
+| **`b18`** | 81,710 (L=132) | 55,479 (L=128) | 51,121 (L=130) | **49,972** (L=142) *(15m)* | 3,320 | **-38.84%** | **-5,507 (-9.93%)** | **PASS** |
+| **`b19`** | 163,520 (L=138) | 112,254 (L=111) | 102,272 (L=135) | **99,918** (L=124) *(20m)* | 6,642 | **-38.90%** | **-12,336 (-10.99%)** | **PASS** |
 
-- **Stage 9X v2 `b17` Breakthrough (`results/stage9x_v2_b17_ours_20261216/summary.json`, Golden `&cec = PASS`)**:
-  - Dropped sequential `b17` (`L=1,415`) from `18,476 @ L=98 → 17,569 @ L=90` (**`-907` ANDs, `-8` levels** in 20 min, 21 waves), with `K2_A4` Choice Fusion delivering up to `-104` ANDs/wave and Gate-Native `satrar_v2` directly harvesting `-166` ANDs across waves (`b17_ours_v2_stage9x_best.aag`, `sha256=8e90be8e7e1b3fcd`).
+- **Stage 9X v2 Triple-Barrier Breakthrough (All Golden `&cec = PASS`, Disk Round-Trip Verified)**:
+  - **`b17`**: `18,476 → 17,569 @ L=90` (`-907` in 20m, `sha256=8e90be8e7e1b3fcd`, `results/stage9x_v2_b17_ours_20261216/b17_ours_v2_stage9x_best.aag`).
+  - **`b18`**: `51,080 → 49,972 @ L=142` (`-1,108` in 15m, `sha256=18f04fc76fa9f705`, `results/stage9x_v2_b18_20261216/b18_stage9x_v2_stage9x_best.aag`; 4-LUT `19,123`, 6-LUT `13,704`, MCNC ASIC `92,551 @ 279.1ns`).
+  - **`b19`**: `102,215 → 99,918 @ L=124` (`-2,297` in 20m, `-11L` vs Stage 9, `sha256=3668d0536e247e72`, `results/stage9x_v2_b19_20261216/b19_stage9x_v2_stage9x_best.aag`; 4-LUT `39,406 @ L=54`, 6-LUT `28,133`, MCNC ASIC `183,612 @ 254.8ns`).
 
 - **Stage 9 Controlled A/B (`results/stage9_benchmark_20261216/suite_summary.json`, 14/14 `&cec = PASS`)**:
   - `b17` (5m from `19,701`): Stage 8J 5m mean `19,279.3` (`-421.7`) → Stage 9 `full` `19,190 @ L=87` (`-511`, `-14L`) → Stage 9 `topo_window_only` `19,155 @ L=95` (`-546`) → **Stage 9 `sat_window_only` `19,132 @ L=100` (`-569`, `+34.9%` faster net compression than Stage 8J, beating Topo-Window by `-23`)**.

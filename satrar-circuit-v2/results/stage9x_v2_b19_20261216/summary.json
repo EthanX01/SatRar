@@ -1,0 +1,48 @@
+{
+  "name": "b19_stage9x_v2",
+  "start_and": 102215,
+  "start_lev": 135,
+  "best_and": 99918,
+  "best_lev": 124,
+  "I": 24,
+  "L": 6642,
+  "O": 30,
+  "saved": 2297,
+  "wall_s": 1258.59,
+  "waves": 4,
+  "final_cec_ok": true,
+  "best_aig": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9x_v2_b19_20261216/b19_stage9x_v2_stage9x_best.aig",
+  "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9x_v2_b19_20261216/b19_stage9x_v2_stage9x_best.aag",
+  "history": [
+    {
+      "wave": 1,
+      "elapsed_s": 350.7,
+      "start_and": 102215,
+      "end_and": 101143,
+      "lev": 123,
+      "gain": 1072,
+      "stall_waves": 0,
+      "bank": 21
+    },
+    {
+      "wave": 2,
+      "elapsed_s": 714.1,
+      "start_and": 101143,
+      "end_and": 100396,
+      "lev": 126,
+      "gain": 747,
+      "stall_waves": 0,
+      "bank": 34
+    },
+    {
+      "wave": 3,
+      "elapsed_s": 1068.5,
+      "start_and": 100396,
+      "end_and": 99996,
+      "lev": 124,
+      "gain": 400,
+      "stall_waves": 0,
+      "bank": 50
+    }
+  ]
+}

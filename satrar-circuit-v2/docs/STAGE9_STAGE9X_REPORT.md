@@ -20,7 +20,9 @@ Following the Stage 8J architectural audit and cross-repository analysis, **Stag
 3. **Stage 9 Controlled 5-Min A/B & `b18` Scaling Rebalance (`14/14` Golden `&cec = PASS`)**:
    - On `b17` (5 min from `19,701`), **SAT-Guided Window LNS (`aig_window` + `satrar_v2 --dump-hotspots`)** achieved **`19,132 @ L=100` (`-569`)**, outperforming Stage 8J (`19,279.3`, `-421.7`) by **`+34.9%`** and beating equidistant Topo-Window (`19,155`, `-546`) by `-23` ANDs.
    - On `b18` (8 min from `55,479`), **Adaptive EMA SatRAR Scheduling** cut SatRAR's wall-time share from **`51.1% → 25.2%`** while delivering **`52,576 @ L=125` (`-2,903` ANDs, `-3L`)**.
-   - Continuation records reached **`51,080 @ L=130`** on `b18` (`-37.49%`, `-4,399` vs ABC Extreme) and **`102,215 @ L=135`** on `b19` (`-37.49%`, `-10,039` vs ABC Extreme).
+   - **Stage 9X v2 Triple-Barrier Continuation (`b18` & `b19`, Golden `&cec = PASS`)**:
+     - **`b18` (`L=3,320`, 15 min, 5 waves)**: `51,080 @ L=130 →` **`49,972 @ L=142`** (**`-1,108` ANDs**, breaks `< 50,000`, `-38.84%` vs original, **`-5,507` / `-9.93%` vs ABC Extreme**; `K2_A4 Choice -515`, **Gate-Native `satrar_v2 -193` in <60s**, `WIN-LNS -33`).
+     - **`b19` (`L=6,642`, 20 min, 4 waves)**: `102,215 @ L=135 →` **`99,918 @ L=124`** (**`-2,297` ANDs & `-11` levels**, breaks `< 100,000`, `-38.90%` vs original, **`-12,336` / `-10.99%` vs ABC Extreme**; `K2_A4 Choice -1,429`, **Gate-Native `satrar_v2 -188` in 54s** directly crossing `100,000`, `WIN-LNS -90`, `mockturtle -78`).
 4. **Orthogonal Synergy Check on External Combinational Baseline (`b17_C`, `L=0`, Kept Separate)**:
    - Running our Stage 9X pipeline for **163.4 seconds (2 waves)** on Tai's heavily-optimized `b17_srar_16534.aig` (`16,534 @ L=95`, combinational `b17_C`) further reduced it by **`-38` ANDs** down to **`16,496 @ L=95`** (`&cec = PASS` vs `tai_b17_gold.aig`), with our **E-Graph** (`-6 / -5`) and **Gate-Native `satrar_v2`** (`-12 / -2`) providing direct orthogonal gains.
 
@@ -120,8 +122,8 @@ All outputs were mapped using identical official ABC commands (`if -K 4 -a`, `if
 | **`b17`** | Stage 9 Best | 18,546 (99) | 7,816 (59) | 5,550 (54) | 32,781.0 (240.6 ns) |
 | **`b17`** | **Stage 9X v2 Best** | **17,569 (90)** | **7,405 (55)** | **5,219 (54)** | **31,086.0 (217.7 ns)** |
 | *`b17` Gain* | *Stage 9X v2 vs ABC Extreme* | ***-10.82% (-11L)*** | ***-8.30% (-6L)*** | ***-7.04% (-1L)*** | ***-10.88% (-6.12% faster)*** |
-| **`b18`** | Original → ABC Extreme → **Stage 9** | 81,710 → 55,479 → **51,080 (130)** | 28,170 → 21,251 → **19,600 (56)** | 18,012 → 14,880 → **13,926 (46)** | 142,186 → 101,960 → **94,417 (278.4 ns)** |
-| **`b19`** | Original → ABC Extreme → **Stage 9** | 163,520 → 112,254 → **102,215 (135)** | 56,058 → 43,609 → **39,818 (57)** | 35,818 → 30,346 → **28,358 (50)** | 283,844 → 205,451 → **187,550 (252.5 ns)** |
+| **`b18`** | Original → ABC Extreme → Stage 9 → **Stage 9X v2** | 81,710 → 55,479 → 51,080 → **49,972 (142)** | 28,170 → 21,251 → 19,600 → **19,123 (63)** | 18,012 → 14,880 → 13,926 → **13,704 (47)** | 142,186 → 101,960 → 94,417 → **92,551 (279.1 ns)** |
+| **`b19`** | Original → ABC Extreme → Stage 9 → **Stage 9X v2** | 163,520 → 112,254 → 102,215 → **99,918 (124)** | 56,058 → 43,609 → 39,818 → **39,406 (54)** | 35,818 → 30,346 → 28,358 → **28,133 (50)** | 283,844 → 205,451 → 187,550 → **183,612 (254.8 ns)** |
 
 ---
 

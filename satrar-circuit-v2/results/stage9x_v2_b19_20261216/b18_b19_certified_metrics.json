@@ -1,0 +1,42 @@
+{
+  "b18_stage9x_v2": {
+    "hdr": {
+      "M": 53329,
+      "I": 37,
+      "L": 3320,
+      "O": 23,
+      "A": 49972
+    },
+    "sha256": "18f04fc76fa9f705",
+    "cec_pass": true,
+    "aig_and": 49972,
+    "aig_lev": 142,
+    "lut4": 19123,
+    "lut4_lev": 63,
+    "lut6": 13704,
+    "lut6_lev": 47,
+    "asic_gates": 37126,
+    "asic_area": 92551.0,
+    "asic_delay": 279.1
+  },
+  "b19_stage9x_v2": {
+    "hdr": {
+      "M": 106584,
+      "I": 24,
+      "L": 6642,
+      "O": 30,
+      "A": 99918
+    },
+    "sha256": "3668d0536e247e72",
+    "cec_pass": true,
+    "aig_and": 99918,
+    "aig_lev": 124,
+    "lut4": 39406,
+    "lut4_lev": 54,
+    "lut6": 28133,
+    "lut6_lev": 50,
+    "asic_gates": 74222,
+    "asic_area": 183612.0,
+    "asic_delay": 254.8
+  }
+}

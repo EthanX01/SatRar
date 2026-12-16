@@ -24,18 +24,21 @@ All active development lives in [`satrar-circuit-v2`](satrar-circuit-v2/) (`satr
 
 Every result below was verified end-to-end (`Networks are equivalent.`) against the original ITC99 `.bench` via official UC Berkeley ABC (`29950dc`) `&cec` on Apple Silicon macOS with exact latch counts (`b17`: 1,415, `b18`: 3,320, `b19`: 6,642):
 
-| Benchmark | Original AIG | Official ABC Extreme (5m) | Stage 8I Best | **Stage 9 / 9X All-Time Best** | Reduction vs Orig | Improvement vs ABC Extreme | Golden `&cec` |
+| Benchmark | Original AIG | Official ABC Extreme (5m) | Stage 8I Best | **Stage 9X v2 All-Time Best** | Reduction vs Orig | Improvement vs ABC Extreme | Golden `&cec` |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| **`b17`** | 27,567 (L=93) | 19,701 (L=101) | 18,589 (L=98) | **17,569** (L=90) *(Stage 9X v2)* | **-36.27%** | **-2,132** | **PASS** |
-| **`b18`** | 81,710 (L=132) | 55,479 (L=128) | 51,121 (L=130) | **51,080** (L=130) *(Stage 9)* | **-37.49%** | **-4,399** | **PASS** |
-| **`b19`** | 163,520 (L=138) | 112,254 (L=111) | 102,272 (L=135) | **102,215** (L=135) *(Stage 9)* | **-37.49%** | **-10,039** | **PASS** |
+| **`b17`** | 27,567 (L=93) | 19,701 (L=101) | 18,589 (L=98) | **17,569** (L=90) *(20m)* | **-36.27%** | **-2,132 (-10.82%)** | **PASS** |
+| **`b18`** | 81,710 (L=132) | 55,479 (L=128) | 51,121 (L=130) | **49,972** (L=142) *(15m)* | **-38.84%** | **-5,507 (-9.93%)** | **PASS** |
+| **`b19`** | 163,520 (L=138) | 112,254 (L=111) | 102,272 (L=135) | **99,918** (L=124) *(20m)* | **-38.90%** | **-12,336 (-10.99%)** | **PASS** |
 
 ### Stage 9 & Stage 9X Highlights (Adaptive Budget + Tight Multi-K Choice + SAT-Guided Window LNS)
 
-- **Full Stage 9 / 9X Report & 300 DPI Comparison Figures**: See [`satrar-circuit-v2/docs/STAGE9_STAGE9X_REPORT.md`](satrar-circuit-v2/docs/STAGE9_STAGE9X_REPORT.md) and [`satrar-circuit-v2/results/stage9x_v2_b17_ours_20261216/figures/`](satrar-circuit-v2/results/stage9x_v2_b17_ours_20261216/figures/) (`fig1`–`fig4`).
-- **Stage 9X v2 `b17` Breakthrough (`18,476 @ L=98 → 17,569 @ L=90`, `-907` ANDs in 20 min, `L=1,415`, Golden `&cec = PASS`)**:
-  - Strict `≤ +2.5%` multi-depth archive (Leader + Shallowest + Deepest + Escape) + Perturb-then-`&deepsyn -t`/SUPER donors (`odc_g_mfs2`, `fx6/fx8`, `mockturtle`, `egraph`) + **Multi-K Choice Fusion (`if -K 2 -a -A 4` / `K3_A4` / `K4_A4` / `K4_F3`)** directly targeting 2-input AIG AND count + per-wave 10s Gate-Native `satrar_v2` bursts (`-166` ANDs directly harvested by `satrar_v2` across waves!).
-  - Simultaneously reduces AIG area by **-36.27%** vs `b17.bench` (**-2,132** beyond ABC Extreme) AND cuts Logic Level from **93 → 90** (**-11 levels shallower** than ABC Extreme).
+- **Full Reports & 300 DPI Figures**:
+  - Technical Report: [`satrar-circuit-v2/docs/STAGE9_STAGE9X_REPORT.md`](satrar-circuit-v2/docs/STAGE9_STAGE9X_REPORT.md) & [`figures/`](satrar-circuit-v2/results/stage9x_v2_b17_ours_20261216/figures/) (`fig1`–`fig4`)
+  - Detailed Engineering Progress Report (Dec 9 – Dec 16): [`satrar-circuit-v2/docs/PROGRESS_REPORT_20261209_20261216.md`](satrar-circuit-v2/docs/PROGRESS_REPORT_20261209_20261216.md)
+- **Stage 9X v2 Triple-Barrier Breakthrough (All Golden `&cec = PASS`, Exact Latches Preserved)**:
+  - **`b17` (`L=1,415`)**: `18,476 → 17,569 @ L=90` (**`-907`** in 20m; `-36.27%` vs orig; **dominates ABC Extreme on all 8 post-mapping metrics** including 4-LUT `7,405 (-8.3%)`, 6-LUT `5,219 (-7.0%)`, MCNC ASIC `31,086 (-10.9%) @ 217.7ns (-6.1% faster)`).
+  - **`b18` (`L=3,320`)**: `51,080 → 49,972 @ L=142` (**`-1,108`** in 15m, **breaks `< 50,000`**; 4-LUT `19,123 (-10.0%)`, MCNC ASIC `92,551 (-9.2%) @ 279.1ns`, faster than ABC `280.4ns`; Gate-Native `satrar_v2` harvested `-193` ANDs in <60s).
+  - **`b19` (`L=6,642`)**: `102,215 → 99,918 @ L=124` (**`-2,297`** in 20m, **breaks `< 100,000` & cuts depth `-11` levels** vs Stage 9 / `-14` levels vs orig; 4-LUT `39,406 (-9.6%)`, MCNC ASIC `183,612 (-10.6%)`; Gate-Native `satrar_v2` harvested `-188` ANDs in 54s and directly crossed `100,000`).
 
 - **Controlled 5-min A/B on `b17` (start `19,701 @ L=101`, 100% `&cec = PASS`)**:
   - Stage 8J 5m mean: `19,279.3` (`-421.7`)
