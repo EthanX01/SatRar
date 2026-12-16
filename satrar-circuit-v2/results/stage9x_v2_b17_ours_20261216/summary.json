@@ -1,0 +1,218 @@
+{
+  "name": "b17_ours_v2",
+  "start_and": 18476,
+  "start_lev": 98,
+  "best_and": 17569,
+  "best_lev": 90,
+  "I": 37,
+  "L": 1415,
+  "O": 97,
+  "saved": 907,
+  "wall_s": 1197.88,
+  "waves": 21,
+  "final_cec_ok": true,
+  "best_aig": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9x_v2_b17_ours_20261216/b17_ours_v2_stage9x_best.aig",
+  "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9x_v2_b17_ours_20261216/b17_ours_v2_stage9x_best.aag",
+  "history": [
+    {
+      "wave": 1,
+      "elapsed_s": 58.4,
+      "start_and": 18476,
+      "end_and": 18471,
+      "lev": 98,
+      "gain": 5,
+      "stall_waves": 0,
+      "bank": 29
+    },
+    {
+      "wave": 2,
+      "elapsed_s": 117.0,
+      "start_and": 18471,
+      "end_and": 18374,
+      "lev": 87,
+      "gain": 97,
+      "stall_waves": 0,
+      "bank": 45
+    },
+    {
+      "wave": 3,
+      "elapsed_s": 177.1,
+      "start_and": 18374,
+      "end_and": 18213,
+      "lev": 85,
+      "gain": 161,
+      "stall_waves": 0,
+      "bank": 62
+    },
+    {
+      "wave": 4,
+      "elapsed_s": 237.1,
+      "start_and": 18213,
+      "end_and": 18019,
+      "lev": 87,
+      "gain": 194,
+      "stall_waves": 0,
+      "bank": 78
+    },
+    {
+      "wave": 5,
+      "elapsed_s": 294.8,
+      "start_and": 18019,
+      "end_and": 17873,
+      "lev": 87,
+      "gain": 146,
+      "stall_waves": 0,
+      "bank": 95
+    },
+    {
+      "wave": 6,
+      "elapsed_s": 353.4,
+      "start_and": 17873,
+      "end_and": 17804,
+      "lev": 89,
+      "gain": 69,
+      "stall_waves": 0,
+      "bank": 112
+    },
+    {
+      "wave": 7,
+      "elapsed_s": 409.9,
+      "start_and": 17804,
+      "end_and": 17761,
+      "lev": 86,
+      "gain": 43,
+      "stall_waves": 0,
+      "bank": 129
+    },
+    {
+      "wave": 8,
+      "elapsed_s": 465.0,
+      "start_and": 17761,
+      "end_and": 17738,
+      "lev": 88,
+      "gain": 23,
+      "stall_waves": 0,
+      "bank": 146
+    },
+    {
+      "wave": 9,
+      "elapsed_s": 523.6,
+      "start_and": 17738,
+      "end_and": 17705,
+      "lev": 90,
+      "gain": 33,
+      "stall_waves": 0,
+      "bank": 163
+    },
+    {
+      "wave": 10,
+      "elapsed_s": 580.8,
+      "start_and": 17705,
+      "end_and": 17670,
+      "lev": 90,
+      "gain": 35,
+      "stall_waves": 0,
+      "bank": 180
+    },
+    {
+      "wave": 11,
+      "elapsed_s": 636.7,
+      "start_and": 17670,
+      "end_and": 17635,
+      "lev": 89,
+      "gain": 35,
+      "stall_waves": 0,
+      "bank": 196
+    },
+    {
+      "wave": 12,
+      "elapsed_s": 688.5,
+      "start_and": 17635,
+      "end_and": 17629,
+      "lev": 89,
+      "gain": 6,
+      "stall_waves": 0,
+      "bank": 213
+    },
+    {
+      "wave": 13,
+      "elapsed_s": 737.1,
+      "start_and": 17629,
+      "end_and": 17627,
+      "lev": 89,
+      "gain": 2,
+      "stall_waves": 1,
+      "bank": 230
+    },
+    {
+      "wave": 14,
+      "elapsed_s": 799.7,
+      "start_and": 17627,
+      "end_and": 17624,
+      "lev": 89,
+      "gain": 3,
+      "stall_waves": 2,
+      "bank": 246
+    },
+    {
+      "wave": 15,
+      "elapsed_s": 862.3,
+      "start_and": 17624,
+      "end_and": 17624,
+      "lev": 89,
+      "gain": 0,
+      "stall_waves": 3,
+      "bank": 263
+    },
+    {
+      "wave": 16,
+      "elapsed_s": 927.0,
+      "start_and": 17624,
+      "end_and": 17624,
+      "lev": 89,
+      "gain": 0,
+      "stall_waves": 4,
+      "bank": 279
+    },
+    {
+      "wave": 17,
+      "elapsed_s": 994.4,
+      "start_and": 17624,
+      "end_and": 17611,
+      "lev": 89,
+      "gain": 13,
+      "stall_waves": 0,
+      "bank": 295
+    },
+    {
+      "wave": 18,
+      "elapsed_s": 1050.4,
+      "start_and": 17611,
+      "end_and": 17600,
+      "lev": 89,
+      "gain": 11,
+      "stall_waves": 0,
+      "bank": 312
+    },
+    {
+      "wave": 19,
+      "elapsed_s": 1106.4,
+      "start_and": 17600,
+      "end_and": 17591,
+      "lev": 89,
+      "gain": 9,
+      "stall_waves": 0,
+      "bank": 329
+    },
+    {
+      "wave": 20,
+      "elapsed_s": 1160.4,
+      "start_and": 17591,
+      "end_and": 17577,
+      "lev": 90,
+      "gain": 14,
+      "stall_waves": 0,
+      "bank": 345
+    }
+  ]
+}

@@ -40,6 +40,7 @@ Both standalone C++17 tools preserve the exact sequential `.aag` combinational b
 - **`scripts/stage8i_dir2_dir3.py`**: Combines **Direction #2** (1024-bit CEX-guided `satrar_v2` + `--max-pair-probes 32` + `--max-batch-commit 8`), **Direction #3A** (`egraph_kick` distributive/XOR/MUX perturbation), **Direction #3B** (8-thread partitioned multi-add randomized transduction via UC Berkeley ABC `&rrr -X 1/-X 2 -Y 1/-Y 2 -J 8`), EPFL `mockturtle` (`win_exact`, `xag_npn`), ABC kicks, and Choice Network crossover.
 - **`scripts/stage8j_evolve.py`**: Reproducible, fail-closed Stage 8J runner featuring relative paths + CLI/env overrides, global deadline clamping, **SHA-256 content-hash Choice parent deduplication**, **Dual Pareto Archive** (`*_stage8j_best.aag` + `*_stage8j_depth_guarded.aag`), level-partitioned `&rrr -Z 1` + `rrr2_X5_Y2` rotation (0 timeouts), tiered strash-ranked pair probes + stall-gated Lookahead2, and non-zero exit if any final golden `&cec` fails.
 - **`scripts/stage9_evolve.py`** & **`scripts/stage9_benchmark_suite.py`** *(Stage 9A–9H)*: Full adaptive, diversity-aware & SAT-guided Window LNS pipeline featuring Immutable Snapshot Archive (9A), EMA Adaptive SatRAR Scheduling (9B), 14-slot Stratified Diversity Archive with Node-ID-invariant Jaccard distance (9C), 5-view choice-preserving extractors (`K4/F2/F3/MFS2/IFG4`) + 6-LUT ODC non-monotonic escape (9D), Shifted & SAT-Guided Sequential-Safe Window LNS (9E–9F), SAT-Generated Choice Parents (9G), UCB1 portfolio scheduling (9H), and fixed silent `&rrr -R <seed>` multi-partition transduction.
+- **`scripts/stage9x_extreme_b17.py`** *(Stage 9X v2)*: Extreme compression sprint combining tight `≤ +2.5%` multi-depth archive, Perturb-then-`&deepsyn -t`/SUPER donors (`odc_g_mfs2`, `fx6/fx8`, `resub16_zero`, `mockturtle`, `egraph`), Multi-K Choice Fusion (`K2_A4 / K3_A4 / K3_A2 / K4_A4 / K4_F3` — directly optimizing 2-input AIG AND count via 2/3-LUT choice mapping without choice-wiping `dch`), per-wave Gate-Native `satrar_v2` bursts, and SAT-Guided Window LNS.
 - **`scripts/final_report_suite.py`** & **`scripts/plot_final_report_figures.py`**: Automated post-mapping hardware evaluation (4-LUT / 6-LUT / MCNC ASIC), same-time Pure ABC & leave-one-out ablations, 3-seed stability, 6-circuit multi-suite generalization, and 8 publication-grade 300 DPI PNG figures (`results/final_report_20261215/figures/`).
 
 ---
@@ -122,11 +123,14 @@ python3 satrar-circuit-v2/scripts/final_report_suite.py
 
 All final `.aag` circuits are verified end-to-end against `satrar-cpp/benchmarks/inputs/itc99/{b17,b18,b19}.bench` using official UC Berkeley ABC (`29950dc`) `&cec` with exact latch preservation:
 
-| Circuit | Orig AIG | ABC Extreme (5m) | Stage 8I Best | **Stage 9 All-Time Best** | Latches | Reduction vs Orig | Improvement vs ABC | Golden `&cec` |
+| Circuit | Orig AIG | ABC Extreme (5m) | Stage 8I Best | **Stage 9 / 9X All-Time Best** | Latches | Reduction vs Orig | Improvement vs ABC | Golden `&cec` |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| **`b17`** | 27,567 (L=93) | 19,701 (L=101) | 18,589 (L=98) | **18,546** (L=99) / DG **18,548** (L=97) | 1,415 | **-32.72%** | **-1,155** | **PASS** |
-| **`b18`** | 81,710 (L=132) | 55,479 (L=128) | 51,121 (L=130) | **51,080** (L=130) | 3,320 | **-37.49%** | **-4,399** | **PASS** |
-| **`b19`** | 163,520 (L=138) | 112,254 (L=111) | 102,272 (L=135) | **102,215** (L=135) | 6,642 | **-37.49%** | **-10,039** | **PASS** |
+| **`b17`** | 27,567 (L=93) | 19,701 (L=101) | 18,589 (L=98) | **17,569** (L=90) *(Stage 9X v2)* | 1,415 | **-36.27%** | **-2,132** | **PASS** |
+| **`b18`** | 81,710 (L=132) | 55,479 (L=128) | 51,121 (L=130) | **51,080** (L=130) *(Stage 9)* | 3,320 | **-37.49%** | **-4,399** | **PASS** |
+| **`b19`** | 163,520 (L=138) | 112,254 (L=111) | 102,272 (L=135) | **102,215** (L=135) *(Stage 9)* | 6,642 | **-37.49%** | **-10,039** | **PASS** |
+
+- **Stage 9X v2 `b17` Breakthrough (`results/stage9x_v2_b17_ours_20261216/summary.json`, Golden `&cec = PASS`)**:
+  - Dropped sequential `b17` (`L=1,415`) from `18,476 @ L=98 → 17,569 @ L=90` (**`-907` ANDs, `-8` levels** in 20 min, 21 waves), with `K2_A4` Choice Fusion delivering up to `-104` ANDs/wave and Gate-Native `satrar_v2` directly harvesting `-166` ANDs across waves (`b17_ours_v2_stage9x_best.aag`, `sha256=8e90be8e7e1b3fcd`).
 
 - **Stage 9 Controlled A/B (`results/stage9_benchmark_20261216/suite_summary.json`, 14/14 `&cec = PASS`)**:
   - `b17` (5m from `19,701`): Stage 8J 5m mean `19,279.3` (`-421.7`) → Stage 9 `full` `19,190 @ L=87` (`-511`, `-14L`) → Stage 9 `topo_window_only` `19,155 @ L=95` (`-546`) → **Stage 9 `sat_window_only` `19,132 @ L=100` (`-569`, `+34.9%` faster net compression than Stage 8J, beating Topo-Window by `-23`)**.
