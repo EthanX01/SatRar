@@ -327,11 +327,11 @@ def plot_fig4():
         ax2.text(i, sp + (100 - sp) / 2, f"Other\n{100-sp:.1f}%", ha="center", va="center", color="white", fontweight="bold", fontsize=8.4)
 
     # Panel C: Full ITC99 Certified Summary (b17, b18, b19) — % Reduction vs Original
-    ckts = ["b17\n(Stage 9X v2)", "b18\n(Stage 9)", "b19\n(Stage 9)"]
+    ckts = ["b17\n(Stage 9X v2)", "b18\n(Stage 9X v2)", "b19\n(Stage 9X v2)"]
     abc_red = [(27567 - 19701) / 27567 * 100, (81710 - 55479) / 81710 * 100, (163520 - 112254) / 163520 * 100]
     s8i_red = [(27567 - 18589) / 27567 * 100, (81710 - 51121) / 81710 * 100, (163520 - 102272) / 163520 * 100]
-    cur_red = [(27567 - 17569) / 27567 * 100, (81710 - 51080) / 81710 * 100, (163520 - 102215) / 163520 * 100]
-    cur_ands = ["17,569\n(-2,132 vs ABC)", "51,080\n(-4,399 vs ABC)", "102,215\n(-10,039 vs ABC)"]
+    cur_red = [(27567 - 17569) / 27567 * 100, (81710 - 49972) / 81710 * 100, (163520 - 99918) / 163520 * 100]
+    cur_ands = ["17,569\n(-2,132 vs ABC)", "49,972\n(-5,507 vs ABC)", "99,918\n(-12,336 vs ABC)"]
 
     x3 = np.arange(len(ckts))
     w = 0.25

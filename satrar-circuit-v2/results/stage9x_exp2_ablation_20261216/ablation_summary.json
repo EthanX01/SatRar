@@ -1,0 +1,1477 @@
+{
+  "circuit": "b17",
+  "start_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage8_abc_aig_extreme_b17_20261209/b17_abc_extreme_19701.aag",
+  "budget_s": 300,
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "targets": [
+    19000,
+    18600,
+    18300
+  ],
+  "aggregate": {
+    "full": {
+      "mean_and": 18641.33,
+      "std_and": 79.56,
+      "mean_saved": 1059.67,
+      "all_cec_pass": true,
+      "mean_waves": 5,
+      "mean_cec_cpu_share_pct": 2.31,
+      "ttt_by_seed": {
+        "1": {
+          "19000": 133.87,
+          "18600": 238.24,
+          "18300": null
+        },
+        "2": {
+          "19000": 107.64,
+          "18600": null,
+          "18300": null
+        },
+        "3": {
+          "19000": 108.8,
+          "18600": null,
+          "18300": null
+        }
+      }
+    },
+    "wo_satrar": {
+      "mean_and": 18594.67,
+      "std_and": 64.78,
+      "mean_saved": 1106.33,
+      "all_cec_pass": true,
+      "mean_waves": 6.33,
+      "mean_cec_cpu_share_pct": 2.24,
+      "ttt_by_seed": {
+        "1": {
+          "19000": 138.56,
+          "18600": 246.48,
+          "18300": null
+        },
+        "2": {
+          "19000": 95.78,
+          "18600": 276.39,
+          "18300": null
+        },
+        "3": {
+          "19000": 101.3,
+          "18600": null,
+          "18300": null
+        }
+      }
+    }
+  },
+  "paired": [
+    {
+      "seed": 1,
+      "full_and": 18560,
+      "wo_satrar_and": 18542,
+      "satrar_net_gain": -18
+    },
+    {
+      "seed": 2,
+      "full_and": 18719,
+      "wo_satrar_and": 18575,
+      "satrar_net_gain": -144
+    },
+    {
+      "seed": 3,
+      "full_and": 18645,
+      "wo_satrar_and": 18667,
+      "satrar_net_gain": 22
+    }
+  ],
+  "mean_satrar_net_gain": -46.67,
+  "runs": [
+    {
+      "arm": "full",
+      "enable_satrar": true,
+      "seed": 1,
+      "start_and": 19701,
+      "start_lev": 101,
+      "best_and": 18560,
+      "best_lev": 102,
+      "saved": 1141,
+      "waves": 5,
+      "wall_s": 291.35,
+      "final_cec_ok": true,
+      "ttt": {
+        "19000": 133.87,
+        "18600": 238.24,
+        "18300": null
+      },
+      "verification_cost": {
+        "donor_opt_cpu_s": 826.2,
+        "donor_cec_cpu_s": 13.9,
+        "donor_cec_calls": 44,
+        "donor_wall_s": 176.94,
+        "win_local_opt_cpu_s": 70.48,
+        "win_local_cec_cpu_s": 0.09,
+        "win_local_cec_calls": 3,
+        "win_global_opt_cpu_s": 3.93,
+        "win_global_cec_cpu_s": 0.22,
+        "win_global_cec_calls": 1,
+        "win_wall_s": 25.24,
+        "choice_opt_cpu_s": 87.24,
+        "choice_cec_cpu_s": 5.23,
+        "choice_cec_calls": 16,
+        "choice_wall_s": 23.69,
+        "satrar_opt_wall_s": 45.29,
+        "satrar_pol_opt_s": 15.43,
+        "satrar_pol_cec_s": 1.23,
+        "satrar_cec_calls": 4,
+        "satrar_wall_s": 62.03,
+        "final_golden_cec_s": 3.42,
+        "total_cec_cpu_s": 24.09,
+        "total_opt_cpu_s": 1048.58,
+        "total_cec_calls": 69,
+        "cec_cpu_share_pct": 2.25
+      },
+      "timeline": [
+        {
+          "elapsed_s": 0.0,
+          "best_and": 19701,
+          "best_lev": 101,
+          "phase": "init",
+          "tag": "start"
+        },
+        {
+          "elapsed_s": 6.78,
+          "best_and": 19634,
+          "best_lev": 96,
+          "phase": "donors",
+          "tag": "w1_ref15_z"
+        },
+        {
+          "elapsed_s": 7.11,
+          "best_and": 19606,
+          "best_lev": 98,
+          "phase": "donors",
+          "tag": "w1_mt_xag_npn"
+        },
+        {
+          "elapsed_s": 8.37,
+          "best_and": 19557,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w1_mt_win_exact"
+        },
+        {
+          "elapsed_s": 30.88,
+          "best_and": 19420,
+          "best_lev": 93,
+          "phase": "donors",
+          "tag": "w1_odc_g_ds"
+        },
+        {
+          "elapsed_s": 43.93,
+          "best_and": 19214,
+          "best_lev": 100,
+          "phase": "choice",
+          "tag": "w1_K2_A4"
+        },
+        {
+          "elapsed_s": 59.73,
+          "best_and": 19169,
+          "best_lev": 100,
+          "phase": "satrar",
+          "tag": "w1_srar"
+        },
+        {
+          "elapsed_s": 66.69,
+          "best_and": 19158,
+          "best_lev": 100,
+          "phase": "donors",
+          "tag": "w2_ref15_z"
+        },
+        {
+          "elapsed_s": 68.46,
+          "best_and": 19137,
+          "best_lev": 101,
+          "phase": "donors",
+          "tag": "w2_mt_win_exact"
+        },
+        {
+          "elapsed_s": 112.21,
+          "best_and": 19129,
+          "best_lev": 101,
+          "phase": "window",
+          "tag": "w2_sat-guided_w0"
+        },
+        {
+          "elapsed_s": 117.92,
+          "best_and": 19007,
+          "best_lev": 103,
+          "phase": "choice",
+          "tag": "w2_K2_A4"
+        },
+        {
+          "elapsed_s": 133.87,
+          "best_and": 18989,
+          "best_lev": 103,
+          "phase": "satrar",
+          "tag": "w2_srar"
+        },
+        {
+          "elapsed_s": 140.28,
+          "best_and": 18984,
+          "best_lev": 103,
+          "phase": "donors",
+          "tag": "w3_ref15_z"
+        },
+        {
+          "elapsed_s": 141.99,
+          "best_and": 18970,
+          "best_lev": 103,
+          "phase": "donors",
+          "tag": "w3_mt_win_exact"
+        },
+        {
+          "elapsed_s": 176.94,
+          "best_and": 18756,
+          "best_lev": 103,
+          "phase": "choice",
+          "tag": "w3_K2_A4"
+        },
+        {
+          "elapsed_s": 192.71,
+          "best_and": 18737,
+          "best_lev": 105,
+          "phase": "satrar",
+          "tag": "w3_srar"
+        },
+        {
+          "elapsed_s": 199.66,
+          "best_and": 18735,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w4_ref15_z"
+        },
+        {
+          "elapsed_s": 201.16,
+          "best_and": 18727,
+          "best_lev": 106,
+          "phase": "donors",
+          "tag": "w4_mt_win_exact"
+        },
+        {
+          "elapsed_s": 238.24,
+          "best_and": 18595,
+          "best_lev": 102,
+          "phase": "choice",
+          "tag": "w4_K2_A4"
+        },
+        {
+          "elapsed_s": 253.89,
+          "best_and": 18572,
+          "best_lev": 102,
+          "phase": "satrar",
+          "tag": "w4_srar"
+        },
+        {
+          "elapsed_s": 260.1,
+          "best_and": 18565,
+          "best_lev": 102,
+          "phase": "donors",
+          "tag": "w5_ref15_z"
+        },
+        {
+          "elapsed_s": 261.69,
+          "best_and": 18560,
+          "best_lev": 102,
+          "phase": "donors",
+          "tag": "w5_mt_win_exact"
+        }
+      ],
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9x_exp2_ablation_20261216/full_s1/full_best.aag"
+    },
+    {
+      "arm": "wo_satrar",
+      "enable_satrar": false,
+      "seed": 1,
+      "start_and": 19701,
+      "start_lev": 101,
+      "best_and": 18542,
+      "best_lev": 99,
+      "saved": 1159,
+      "waves": 6,
+      "wall_s": 285.42,
+      "final_cec_ok": true,
+      "ttt": {
+        "19000": 138.56,
+        "18600": 246.48,
+        "18300": null
+      },
+      "verification_cost": {
+        "donor_opt_cpu_s": 987.15,
+        "donor_cec_cpu_s": 16.62,
+        "donor_cec_calls": 54,
+        "donor_wall_s": 222.44,
+        "win_local_opt_cpu_s": 84.23,
+        "win_local_cec_cpu_s": 0.2,
+        "win_local_cec_calls": 5,
+        "win_global_opt_cpu_s": 7.81,
+        "win_global_cec_cpu_s": 0.54,
+        "win_global_cec_calls": 2,
+        "win_wall_s": 29.93,
+        "choice_opt_cpu_s": 109.47,
+        "choice_cec_cpu_s": 6.28,
+        "choice_cec_calls": 20,
+        "choice_wall_s": 29.78,
+        "satrar_opt_wall_s": 0.0,
+        "satrar_pol_opt_s": 0.0,
+        "satrar_pol_cec_s": 0.0,
+        "satrar_cec_calls": 0,
+        "satrar_wall_s": 0.0,
+        "final_golden_cec_s": 3.24,
+        "total_cec_cpu_s": 26.88,
+        "total_opt_cpu_s": 1188.65,
+        "total_cec_calls": 82,
+        "cec_cpu_share_pct": 2.21
+      },
+      "timeline": [
+        {
+          "elapsed_s": 0.0,
+          "best_and": 19701,
+          "best_lev": 101,
+          "phase": "init",
+          "tag": "start"
+        },
+        {
+          "elapsed_s": 6.92,
+          "best_and": 19634,
+          "best_lev": 96,
+          "phase": "donors",
+          "tag": "w1_ref15_z"
+        },
+        {
+          "elapsed_s": 7.15,
+          "best_and": 19606,
+          "best_lev": 98,
+          "phase": "donors",
+          "tag": "w1_mt_xag_npn"
+        },
+        {
+          "elapsed_s": 8.43,
+          "best_and": 19557,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w1_mt_win_exact"
+        },
+        {
+          "elapsed_s": 30.91,
+          "best_and": 19420,
+          "best_lev": 93,
+          "phase": "donors",
+          "tag": "w1_odc_g_ds"
+        },
+        {
+          "elapsed_s": 43.9,
+          "best_and": 19214,
+          "best_lev": 100,
+          "phase": "choice",
+          "tag": "w1_K2_A4"
+        },
+        {
+          "elapsed_s": 50.77,
+          "best_and": 19201,
+          "best_lev": 100,
+          "phase": "donors",
+          "tag": "w2_ref15_z"
+        },
+        {
+          "elapsed_s": 52.38,
+          "best_and": 19183,
+          "best_lev": 101,
+          "phase": "donors",
+          "tag": "w2_mt_win_exact"
+        },
+        {
+          "elapsed_s": 74.3,
+          "best_and": 19142,
+          "best_lev": 91,
+          "phase": "donors",
+          "tag": "w2_odc_g_ds"
+        },
+        {
+          "elapsed_s": 96.32,
+          "best_and": 19090,
+          "best_lev": 91,
+          "phase": "window",
+          "tag": "w2_topo_w0"
+        },
+        {
+          "elapsed_s": 102.0,
+          "best_and": 19043,
+          "best_lev": 105,
+          "phase": "choice",
+          "tag": "w2_K2_A4"
+        },
+        {
+          "elapsed_s": 108.59,
+          "best_and": 19025,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w3_ref15_z"
+        },
+        {
+          "elapsed_s": 110.4,
+          "best_and": 19022,
+          "best_lev": 108,
+          "phase": "donors",
+          "tag": "w3_mt_win_exact"
+        },
+        {
+          "elapsed_s": 116.71,
+          "best_and": 19022,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w3_resub16_z"
+        },
+        {
+          "elapsed_s": 138.56,
+          "best_and": 18987,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w3_hop_ds"
+        },
+        {
+          "elapsed_s": 144.31,
+          "best_and": 18888,
+          "best_lev": 101,
+          "phase": "choice",
+          "tag": "w3_K2_A4"
+        },
+        {
+          "elapsed_s": 150.94,
+          "best_and": 18879,
+          "best_lev": 101,
+          "phase": "donors",
+          "tag": "w4_ref15_z"
+        },
+        {
+          "elapsed_s": 152.57,
+          "best_and": 18876,
+          "best_lev": 101,
+          "phase": "donors",
+          "tag": "w4_mt_win_exact"
+        },
+        {
+          "elapsed_s": 198.78,
+          "best_and": 18873,
+          "best_lev": 101,
+          "phase": "window",
+          "tag": "w4_topo_w2"
+        },
+        {
+          "elapsed_s": 204.53,
+          "best_and": 18738,
+          "best_lev": 101,
+          "phase": "choice",
+          "tag": "w4_K2_A4"
+        },
+        {
+          "elapsed_s": 204.57,
+          "best_and": 18737,
+          "best_lev": 105,
+          "phase": "choice",
+          "tag": "w4_K3_A4"
+        },
+        {
+          "elapsed_s": 211.31,
+          "best_and": 18720,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w5_ref15_z"
+        },
+        {
+          "elapsed_s": 212.85,
+          "best_and": 18714,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w5_mt_win_exact"
+        },
+        {
+          "elapsed_s": 219.48,
+          "best_and": 18704,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w5_resub16_z"
+        },
+        {
+          "elapsed_s": 233.48,
+          "best_and": 18678,
+          "best_lev": 102,
+          "phase": "donors",
+          "tag": "w5_fx6_ds"
+        },
+        {
+          "elapsed_s": 246.48,
+          "best_and": 18571,
+          "best_lev": 101,
+          "phase": "choice",
+          "tag": "w5_K2_A4"
+        },
+        {
+          "elapsed_s": 253.19,
+          "best_and": 18562,
+          "best_lev": 101,
+          "phase": "donors",
+          "tag": "w6_ref15_z"
+        },
+        {
+          "elapsed_s": 253.45,
+          "best_and": 18542,
+          "best_lev": 99,
+          "phase": "donors",
+          "tag": "w6_mt_xag_npn"
+        }
+      ],
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9x_exp2_ablation_20261216/wo_satrar_s1/wo_satrar_best.aag"
+    },
+    {
+      "arm": "full",
+      "enable_satrar": true,
+      "seed": 2,
+      "start_and": 19701,
+      "start_lev": 101,
+      "best_and": 18719,
+      "best_lev": 105,
+      "saved": 982,
+      "waves": 5,
+      "wall_s": 292.06,
+      "final_cec_ok": true,
+      "ttt": {
+        "19000": 107.64,
+        "18600": null,
+        "18300": null
+      },
+      "verification_cost": {
+        "donor_opt_cpu_s": 805.32,
+        "donor_cec_cpu_s": 13.87,
+        "donor_cec_calls": 44,
+        "donor_wall_s": 176.66,
+        "win_local_opt_cpu_s": 64.91,
+        "win_local_cec_cpu_s": 0.1,
+        "win_local_cec_calls": 3,
+        "win_global_opt_cpu_s": 3.85,
+        "win_global_cec_cpu_s": 0.29,
+        "win_global_cec_calls": 1,
+        "win_wall_s": 25.36,
+        "choice_opt_cpu_s": 87.08,
+        "choice_cec_cpu_s": 5.07,
+        "choice_cec_calls": 16,
+        "choice_wall_s": 23.56,
+        "satrar_opt_wall_s": 45.27,
+        "satrar_pol_opt_s": 15.61,
+        "satrar_pol_cec_s": 1.19,
+        "satrar_cec_calls": 4,
+        "satrar_wall_s": 62.17,
+        "final_golden_cec_s": 4.31,
+        "total_cec_cpu_s": 24.83,
+        "total_opt_cpu_s": 1022.04,
+        "total_cec_calls": 69,
+        "cec_cpu_share_pct": 2.37
+      },
+      "timeline": [
+        {
+          "elapsed_s": 0.0,
+          "best_and": 19701,
+          "best_lev": 101,
+          "phase": "init",
+          "tag": "start"
+        },
+        {
+          "elapsed_s": 6.8,
+          "best_and": 19634,
+          "best_lev": 96,
+          "phase": "donors",
+          "tag": "w1_ref15_z"
+        },
+        {
+          "elapsed_s": 7.05,
+          "best_and": 19606,
+          "best_lev": 98,
+          "phase": "donors",
+          "tag": "w1_mt_xag_npn"
+        },
+        {
+          "elapsed_s": 8.39,
+          "best_and": 19557,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w1_mt_win_exact"
+        },
+        {
+          "elapsed_s": 30.34,
+          "best_and": 19393,
+          "best_lev": 97,
+          "phase": "donors",
+          "tag": "w1_fx6_ds"
+        },
+        {
+          "elapsed_s": 44.71,
+          "best_and": 19182,
+          "best_lev": 100,
+          "phase": "choice",
+          "tag": "w1_K2_A4"
+        },
+        {
+          "elapsed_s": 60.55,
+          "best_and": 19105,
+          "best_lev": 100,
+          "phase": "satrar",
+          "tag": "w1_srar"
+        },
+        {
+          "elapsed_s": 67.17,
+          "best_and": 19087,
+          "best_lev": 101,
+          "phase": "donors",
+          "tag": "w2_ref15_z"
+        },
+        {
+          "elapsed_s": 68.78,
+          "best_and": 19074,
+          "best_lev": 100,
+          "phase": "donors",
+          "tag": "w2_mt_win_exact"
+        },
+        {
+          "elapsed_s": 107.64,
+          "best_and": 18954,
+          "best_lev": 102,
+          "phase": "choice",
+          "tag": "w2_K2_A4"
+        },
+        {
+          "elapsed_s": 123.44,
+          "best_and": 18919,
+          "best_lev": 103,
+          "phase": "satrar",
+          "tag": "w2_srar"
+        },
+        {
+          "elapsed_s": 129.91,
+          "best_and": 18913,
+          "best_lev": 104,
+          "phase": "donors",
+          "tag": "w3_ref15_z"
+        },
+        {
+          "elapsed_s": 131.54,
+          "best_and": 18906,
+          "best_lev": 104,
+          "phase": "donors",
+          "tag": "w3_mt_win_exact"
+        },
+        {
+          "elapsed_s": 160.1,
+          "best_and": 18886,
+          "best_lev": 103,
+          "phase": "donors",
+          "tag": "w3_hop_ds"
+        },
+        {
+          "elapsed_s": 165.8,
+          "best_and": 18872,
+          "best_lev": 103,
+          "phase": "choice",
+          "tag": "w3_K2_A4"
+        },
+        {
+          "elapsed_s": 181.52,
+          "best_and": 18858,
+          "best_lev": 103,
+          "phase": "satrar",
+          "tag": "w3_srar"
+        },
+        {
+          "elapsed_s": 188.03,
+          "best_and": 18853,
+          "best_lev": 103,
+          "phase": "donors",
+          "tag": "w4_ref15_z"
+        },
+        {
+          "elapsed_s": 189.53,
+          "best_and": 18844,
+          "best_lev": 108,
+          "phase": "donors",
+          "tag": "w4_mt_win_exact"
+        },
+        {
+          "elapsed_s": 210.38,
+          "best_and": 18819,
+          "best_lev": 85,
+          "phase": "donors",
+          "tag": "w4_odc_g_ds"
+        },
+        {
+          "elapsed_s": 232.33,
+          "best_and": 18774,
+          "best_lev": 86,
+          "phase": "window",
+          "tag": "w4_sat-guided_w0"
+        },
+        {
+          "elapsed_s": 237.88,
+          "best_and": 18744,
+          "best_lev": 105,
+          "phase": "choice",
+          "tag": "w4_K2_A4"
+        },
+        {
+          "elapsed_s": 253.72,
+          "best_and": 18733,
+          "best_lev": 105,
+          "phase": "satrar",
+          "tag": "w4_srar"
+        },
+        {
+          "elapsed_s": 260.1,
+          "best_and": 18723,
+          "best_lev": 104,
+          "phase": "donors",
+          "tag": "w5_ref15_z"
+        },
+        {
+          "elapsed_s": 261.59,
+          "best_and": 18720,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w5_mt_win_exact"
+        },
+        {
+          "elapsed_s": 265.98,
+          "best_and": 18719,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w5_resub16_z"
+        }
+      ],
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9x_exp2_ablation_20261216/full_s2/full_best.aag"
+    },
+    {
+      "arm": "wo_satrar",
+      "enable_satrar": false,
+      "seed": 2,
+      "start_and": 19701,
+      "start_lev": 101,
+      "best_and": 18575,
+      "best_lev": 108,
+      "saved": 1126,
+      "waves": 7,
+      "wall_s": 305.12,
+      "final_cec_ok": true,
+      "ttt": {
+        "19000": 95.78,
+        "18600": 276.39,
+        "18300": null
+      },
+      "verification_cost": {
+        "donor_opt_cpu_s": 1100.13,
+        "donor_cec_cpu_s": 17.95,
+        "donor_cec_calls": 59,
+        "donor_wall_s": 236.71,
+        "win_local_opt_cpu_s": 84.61,
+        "win_local_cec_cpu_s": 0.1,
+        "win_local_cec_calls": 2,
+        "win_global_opt_cpu_s": 7.67,
+        "win_global_cec_cpu_s": 0.49,
+        "win_global_cec_calls": 2,
+        "win_wall_s": 29.88,
+        "choice_opt_cpu_s": 129.66,
+        "choice_cec_cpu_s": 7.6,
+        "choice_cec_calls": 24,
+        "choice_wall_s": 35.15,
+        "satrar_opt_wall_s": 0.0,
+        "satrar_pol_opt_s": 0.0,
+        "satrar_pol_cec_s": 0.0,
+        "satrar_cec_calls": 0,
+        "satrar_wall_s": 0.0,
+        "final_golden_cec_s": 3.35,
+        "total_cec_cpu_s": 29.49,
+        "total_opt_cpu_s": 1322.06,
+        "total_cec_calls": 88,
+        "cec_cpu_share_pct": 2.18
+      },
+      "timeline": [
+        {
+          "elapsed_s": 0.0,
+          "best_and": 19701,
+          "best_lev": 101,
+          "phase": "init",
+          "tag": "start"
+        },
+        {
+          "elapsed_s": 6.82,
+          "best_and": 19634,
+          "best_lev": 96,
+          "phase": "donors",
+          "tag": "w1_ref15_z"
+        },
+        {
+          "elapsed_s": 7.02,
+          "best_and": 19606,
+          "best_lev": 98,
+          "phase": "donors",
+          "tag": "w1_mt_xag_npn"
+        },
+        {
+          "elapsed_s": 8.61,
+          "best_and": 19557,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w1_mt_win_exact"
+        },
+        {
+          "elapsed_s": 30.0,
+          "best_and": 19393,
+          "best_lev": 97,
+          "phase": "donors",
+          "tag": "w1_fx6_ds"
+        },
+        {
+          "elapsed_s": 44.3,
+          "best_and": 19182,
+          "best_lev": 100,
+          "phase": "choice",
+          "tag": "w1_K2_A4"
+        },
+        {
+          "elapsed_s": 50.87,
+          "best_and": 19163,
+          "best_lev": 99,
+          "phase": "donors",
+          "tag": "w2_ref15_z"
+        },
+        {
+          "elapsed_s": 52.63,
+          "best_and": 19136,
+          "best_lev": 99,
+          "phase": "donors",
+          "tag": "w2_mt_win_exact"
+        },
+        {
+          "elapsed_s": 89.91,
+          "best_and": 19055,
+          "best_lev": 103,
+          "phase": "window",
+          "tag": "w2_topo_w3"
+        },
+        {
+          "elapsed_s": 95.78,
+          "best_and": 18908,
+          "best_lev": 99,
+          "phase": "choice",
+          "tag": "w2_K2_A4"
+        },
+        {
+          "elapsed_s": 102.41,
+          "best_and": 18898,
+          "best_lev": 99,
+          "phase": "donors",
+          "tag": "w3_ref15_z"
+        },
+        {
+          "elapsed_s": 103.98,
+          "best_and": 18893,
+          "best_lev": 100,
+          "phase": "donors",
+          "tag": "w3_mt_win_exact"
+        },
+        {
+          "elapsed_s": 108.6,
+          "best_and": 18881,
+          "best_lev": 99,
+          "phase": "donors",
+          "tag": "w3_egraph_dist"
+        },
+        {
+          "elapsed_s": 132.92,
+          "best_and": 18873,
+          "best_lev": 99,
+          "phase": "donors",
+          "tag": "w3_hop_ds"
+        },
+        {
+          "elapsed_s": 138.55,
+          "best_and": 18813,
+          "best_lev": 103,
+          "phase": "choice",
+          "tag": "w3_K2_A4"
+        },
+        {
+          "elapsed_s": 145.31,
+          "best_and": 18809,
+          "best_lev": 103,
+          "phase": "donors",
+          "tag": "w4_ref15_z"
+        },
+        {
+          "elapsed_s": 146.81,
+          "best_and": 18796,
+          "best_lev": 107,
+          "phase": "donors",
+          "tag": "w4_mt_win_exact"
+        },
+        {
+          "elapsed_s": 189.9,
+          "best_and": 18793,
+          "best_lev": 106,
+          "phase": "window",
+          "tag": "w4_topo_w1"
+        },
+        {
+          "elapsed_s": 195.34,
+          "best_and": 18751,
+          "best_lev": 107,
+          "phase": "choice",
+          "tag": "w4_K2_A4"
+        },
+        {
+          "elapsed_s": 201.83,
+          "best_and": 18746,
+          "best_lev": 107,
+          "phase": "donors",
+          "tag": "w5_ref15_z"
+        },
+        {
+          "elapsed_s": 203.38,
+          "best_and": 18737,
+          "best_lev": 107,
+          "phase": "donors",
+          "tag": "w5_mt_win_exact"
+        },
+        {
+          "elapsed_s": 230.45,
+          "best_and": 18729,
+          "best_lev": 107,
+          "phase": "donors",
+          "tag": "w5_hop_ds"
+        },
+        {
+          "elapsed_s": 235.81,
+          "best_and": 18667,
+          "best_lev": 106,
+          "phase": "choice",
+          "tag": "w5_K2_A4"
+        },
+        {
+          "elapsed_s": 242.35,
+          "best_and": 18645,
+          "best_lev": 106,
+          "phase": "donors",
+          "tag": "w6_ref15_z"
+        },
+        {
+          "elapsed_s": 243.87,
+          "best_and": 18641,
+          "best_lev": 108,
+          "phase": "donors",
+          "tag": "w6_mt_win_exact"
+        },
+        {
+          "elapsed_s": 276.39,
+          "best_and": 18591,
+          "best_lev": 106,
+          "phase": "choice",
+          "tag": "w6_K2_A4"
+        },
+        {
+          "elapsed_s": 282.98,
+          "best_and": 18584,
+          "best_lev": 106,
+          "phase": "donors",
+          "tag": "w7_ref15_z"
+        },
+        {
+          "elapsed_s": 284.46,
+          "best_and": 18575,
+          "best_lev": 108,
+          "phase": "donors",
+          "tag": "w7_mt_win_exact"
+        }
+      ],
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9x_exp2_ablation_20261216/wo_satrar_s2/wo_satrar_best.aag"
+    },
+    {
+      "arm": "full",
+      "enable_satrar": true,
+      "seed": 3,
+      "start_and": 19701,
+      "start_lev": 101,
+      "best_and": 18645,
+      "best_lev": 109,
+      "saved": 1056,
+      "waves": 5,
+      "wall_s": 291.74,
+      "final_cec_ok": true,
+      "ttt": {
+        "19000": 108.8,
+        "18600": null,
+        "18300": null
+      },
+      "verification_cost": {
+        "donor_opt_cpu_s": 819.27,
+        "donor_cec_cpu_s": 13.94,
+        "donor_cec_calls": 44,
+        "donor_wall_s": 174.41,
+        "win_local_opt_cpu_s": 75.96,
+        "win_local_cec_cpu_s": 0.09,
+        "win_local_cec_calls": 3,
+        "win_global_opt_cpu_s": 3.86,
+        "win_global_cec_cpu_s": 0.3,
+        "win_global_cec_calls": 1,
+        "win_wall_s": 25.4,
+        "choice_opt_cpu_s": 92.72,
+        "choice_cec_cpu_s": 5.16,
+        "choice_cec_calls": 16,
+        "choice_wall_s": 25.09,
+        "satrar_opt_wall_s": 45.3,
+        "satrar_pol_opt_s": 15.96,
+        "satrar_pol_cec_s": 1.2,
+        "satrar_cec_calls": 4,
+        "satrar_wall_s": 62.56,
+        "final_golden_cec_s": 4.26,
+        "total_cec_cpu_s": 24.96,
+        "total_opt_cpu_s": 1053.07,
+        "total_cec_calls": 69,
+        "cec_cpu_share_pct": 2.32
+      },
+      "timeline": [
+        {
+          "elapsed_s": 0.0,
+          "best_and": 19701,
+          "best_lev": 101,
+          "phase": "init",
+          "tag": "start"
+        },
+        {
+          "elapsed_s": 7.56,
+          "best_and": 19634,
+          "best_lev": 96,
+          "phase": "donors",
+          "tag": "w1_ref15_z"
+        },
+        {
+          "elapsed_s": 7.88,
+          "best_and": 19606,
+          "best_lev": 98,
+          "phase": "donors",
+          "tag": "w1_mt_xag_npn"
+        },
+        {
+          "elapsed_s": 9.19,
+          "best_and": 19557,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w1_mt_win_exact"
+        },
+        {
+          "elapsed_s": 30.61,
+          "best_and": 19513,
+          "best_lev": 98,
+          "phase": "donors",
+          "tag": "w1_hop_ds"
+        },
+        {
+          "elapsed_s": 31.82,
+          "best_and": 19401,
+          "best_lev": 92,
+          "phase": "donors",
+          "tag": "w1_fx6_ds"
+        },
+        {
+          "elapsed_s": 38.11,
+          "best_and": 19184,
+          "best_lev": 103,
+          "phase": "choice",
+          "tag": "w1_K2_A4"
+        },
+        {
+          "elapsed_s": 53.95,
+          "best_and": 19119,
+          "best_lev": 102,
+          "phase": "satrar",
+          "tag": "w1_srar"
+        },
+        {
+          "elapsed_s": 60.43,
+          "best_and": 19090,
+          "best_lev": 103,
+          "phase": "donors",
+          "tag": "w2_ref15_z"
+        },
+        {
+          "elapsed_s": 61.93,
+          "best_and": 19083,
+          "best_lev": 104,
+          "phase": "donors",
+          "tag": "w2_mt_win_exact"
+        },
+        {
+          "elapsed_s": 69.38,
+          "best_and": 19082,
+          "best_lev": 102,
+          "phase": "donors",
+          "tag": "w2_resub16_z"
+        },
+        {
+          "elapsed_s": 108.8,
+          "best_and": 18984,
+          "best_lev": 105,
+          "phase": "choice",
+          "tag": "w2_K2_A4"
+        },
+        {
+          "elapsed_s": 125.16,
+          "best_and": 18962,
+          "best_lev": 106,
+          "phase": "satrar",
+          "tag": "w2_srar"
+        },
+        {
+          "elapsed_s": 131.64,
+          "best_and": 18957,
+          "best_lev": 106,
+          "phase": "donors",
+          "tag": "w3_ref15_z"
+        },
+        {
+          "elapsed_s": 131.89,
+          "best_and": 18956,
+          "best_lev": 104,
+          "phase": "donors",
+          "tag": "w3_mt_xag_npn"
+        },
+        {
+          "elapsed_s": 133.24,
+          "best_and": 18953,
+          "best_lev": 106,
+          "phase": "donors",
+          "tag": "w3_mt_win_exact"
+        },
+        {
+          "elapsed_s": 139.37,
+          "best_and": 18951,
+          "best_lev": 106,
+          "phase": "donors",
+          "tag": "w3_resub16_z"
+        },
+        {
+          "elapsed_s": 162.42,
+          "best_and": 18922,
+          "best_lev": 104,
+          "phase": "donors",
+          "tag": "w3_hop_ds"
+        },
+        {
+          "elapsed_s": 168.17,
+          "best_and": 18862,
+          "best_lev": 108,
+          "phase": "choice",
+          "tag": "w3_K2_A4"
+        },
+        {
+          "elapsed_s": 183.95,
+          "best_and": 18844,
+          "best_lev": 110,
+          "phase": "satrar",
+          "tag": "w3_srar"
+        },
+        {
+          "elapsed_s": 190.32,
+          "best_and": 18838,
+          "best_lev": 110,
+          "phase": "donors",
+          "tag": "w4_ref15_z"
+        },
+        {
+          "elapsed_s": 191.9,
+          "best_and": 18835,
+          "best_lev": 110,
+          "phase": "donors",
+          "tag": "w4_mt_win_exact"
+        },
+        {
+          "elapsed_s": 199.72,
+          "best_and": 18832,
+          "best_lev": 110,
+          "phase": "donors",
+          "tag": "w4_resub16_z"
+        },
+        {
+          "elapsed_s": 213.6,
+          "best_and": 18811,
+          "best_lev": 98,
+          "phase": "donors",
+          "tag": "w4_odc_g_ds"
+        },
+        {
+          "elapsed_s": 237.11,
+          "best_and": 18705,
+          "best_lev": 98,
+          "phase": "window",
+          "tag": "w4_sat-guided_w1"
+        },
+        {
+          "elapsed_s": 242.66,
+          "best_and": 18663,
+          "best_lev": 109,
+          "phase": "choice",
+          "tag": "w4_K2_A4"
+        },
+        {
+          "elapsed_s": 258.45,
+          "best_and": 18651,
+          "best_lev": 109,
+          "phase": "satrar",
+          "tag": "w4_srar"
+        },
+        {
+          "elapsed_s": 264.73,
+          "best_and": 18649,
+          "best_lev": 109,
+          "phase": "donors",
+          "tag": "w5_ref15_z"
+        },
+        {
+          "elapsed_s": 266.26,
+          "best_and": 18645,
+          "best_lev": 109,
+          "phase": "donors",
+          "tag": "w5_mt_win_exact"
+        }
+      ],
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9x_exp2_ablation_20261216/full_s3/full_best.aag"
+    },
+    {
+      "arm": "wo_satrar",
+      "enable_satrar": false,
+      "seed": 3,
+      "start_and": 19701,
+      "start_lev": 101,
+      "best_and": 18667,
+      "best_lev": 108,
+      "saved": 1034,
+      "waves": 6,
+      "wall_s": 285.39,
+      "final_cec_ok": true,
+      "ttt": {
+        "19000": 101.3,
+        "18600": null,
+        "18300": null
+      },
+      "verification_cost": {
+        "donor_opt_cpu_s": 972.18,
+        "donor_cec_cpu_s": 16.68,
+        "donor_cec_calls": 54,
+        "donor_wall_s": 220.56,
+        "win_local_opt_cpu_s": 84.5,
+        "win_local_cec_cpu_s": 0.15,
+        "win_local_cec_calls": 3,
+        "win_global_opt_cpu_s": 3.86,
+        "win_global_cec_cpu_s": 0.24,
+        "win_global_cec_calls": 1,
+        "win_wall_s": 25.76,
+        "choice_opt_cpu_s": 128.61,
+        "choice_cec_cpu_s": 7.35,
+        "choice_cec_calls": 24,
+        "choice_wall_s": 34.99,
+        "satrar_opt_wall_s": 0.0,
+        "satrar_pol_opt_s": 0.0,
+        "satrar_pol_cec_s": 0.0,
+        "satrar_cec_calls": 0,
+        "satrar_wall_s": 0.0,
+        "final_golden_cec_s": 4.06,
+        "total_cec_cpu_s": 28.48,
+        "total_opt_cpu_s": 1189.15,
+        "total_cec_calls": 83,
+        "cec_cpu_share_pct": 2.34
+      },
+      "timeline": [
+        {
+          "elapsed_s": 0.0,
+          "best_and": 19701,
+          "best_lev": 101,
+          "phase": "init",
+          "tag": "start"
+        },
+        {
+          "elapsed_s": 6.71,
+          "best_and": 19634,
+          "best_lev": 96,
+          "phase": "donors",
+          "tag": "w1_ref15_z"
+        },
+        {
+          "elapsed_s": 7.03,
+          "best_and": 19606,
+          "best_lev": 98,
+          "phase": "donors",
+          "tag": "w1_mt_xag_npn"
+        },
+        {
+          "elapsed_s": 8.36,
+          "best_and": 19557,
+          "best_lev": 105,
+          "phase": "donors",
+          "tag": "w1_mt_win_exact"
+        },
+        {
+          "elapsed_s": 30.09,
+          "best_and": 19401,
+          "best_lev": 92,
+          "phase": "donors",
+          "tag": "w1_fx6_ds"
+        },
+        {
+          "elapsed_s": 43.39,
+          "best_and": 19184,
+          "best_lev": 103,
+          "phase": "choice",
+          "tag": "w1_K2_A4"
+        },
+        {
+          "elapsed_s": 50.11,
+          "best_and": 19176,
+          "best_lev": 103,
+          "phase": "donors",
+          "tag": "w2_ref15_z"
+        },
+        {
+          "elapsed_s": 51.79,
+          "best_and": 19160,
+          "best_lev": 103,
+          "phase": "donors",
+          "tag": "w2_mt_win_exact"
+        },
+        {
+          "elapsed_s": 95.67,
+          "best_and": 19066,
+          "best_lev": 98,
+          "phase": "window",
+          "tag": "w2_topo_w3"
+        },
+        {
+          "elapsed_s": 101.3,
+          "best_and": 18942,
+          "best_lev": 103,
+          "phase": "choice",
+          "tag": "w2_K2_A4"
+        },
+        {
+          "elapsed_s": 108.16,
+          "best_and": 18939,
+          "best_lev": 103,
+          "phase": "donors",
+          "tag": "w3_ref15_z"
+        },
+        {
+          "elapsed_s": 108.43,
+          "best_and": 18931,
+          "best_lev": 104,
+          "phase": "donors",
+          "tag": "w3_mt_xag_npn"
+        },
+        {
+          "elapsed_s": 109.71,
+          "best_and": 18922,
+          "best_lev": 106,
+          "phase": "donors",
+          "tag": "w3_mt_win_exact"
+        },
+        {
+          "elapsed_s": 114.28,
+          "best_and": 18916,
+          "best_lev": 104,
+          "phase": "donors",
+          "tag": "w3_egraph_dist"
+        },
+        {
+          "elapsed_s": 139.86,
+          "best_and": 18902,
+          "best_lev": 103,
+          "phase": "donors",
+          "tag": "w3_hop_ds"
+        },
+        {
+          "elapsed_s": 145.39,
+          "best_and": 18817,
+          "best_lev": 112,
+          "phase": "choice",
+          "tag": "w3_K2_A4"
+        },
+        {
+          "elapsed_s": 152.12,
+          "best_and": 18810,
+          "best_lev": 112,
+          "phase": "donors",
+          "tag": "w4_ref15_z"
+        },
+        {
+          "elapsed_s": 153.77,
+          "best_and": 18801,
+          "best_lev": 112,
+          "phase": "donors",
+          "tag": "w4_mt_win_exact"
+        },
+        {
+          "elapsed_s": 206.21,
+          "best_and": 18798,
+          "best_lev": 112,
+          "phase": "donors",
+          "tag": "w5_ref15_z"
+        },
+        {
+          "elapsed_s": 234.49,
+          "best_and": 18789,
+          "best_lev": 112,
+          "phase": "donors",
+          "tag": "w5_hop_ds"
+        },
+        {
+          "elapsed_s": 239.88,
+          "best_and": 18735,
+          "best_lev": 106,
+          "phase": "choice",
+          "tag": "w5_K2_A4"
+        },
+        {
+          "elapsed_s": 246.52,
+          "best_and": 18729,
+          "best_lev": 106,
+          "phase": "donors",
+          "tag": "w6_ref15_z"
+        },
+        {
+          "elapsed_s": 247.9,
+          "best_and": 18723,
+          "best_lev": 107,
+          "phase": "donors",
+          "tag": "w6_mt_win_exact"
+        },
+        {
+          "elapsed_s": 280.94,
+          "best_and": 18669,
+          "best_lev": 106,
+          "phase": "choice",
+          "tag": "w6_K2_A4"
+        },
+        {
+          "elapsed_s": 281.12,
+          "best_and": 18667,
+          "best_lev": 108,
+          "phase": "choice",
+          "tag": "w6_K3_A4"
+        }
+      ],
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9x_exp2_ablation_20261216/wo_satrar_s3/wo_satrar_best.aag"
+    }
+  ]
+}
