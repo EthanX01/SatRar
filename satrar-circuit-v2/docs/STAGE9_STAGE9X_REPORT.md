@@ -176,6 +176,25 @@ This controlled ablation uncovers an essential **two-regime behavior** of Gate-N
 2. **Deep / Saturated Frontier Regime**: Once ABC + Choice starts saturating, `satrar_v2` uncovers exact non-local redundancies unreachable by local cut-rewriting, directly harvesting **`-180` ANDs (`19.8%`)** on `b17` (`18,476 → 17,569`), **`-193` (`17.4%`)** on `b18` (`51,080 → 49,972`), **`-188`** on `b19` (`102,215 → 99,918`, directly breaking `100,000`), and **`-14` (`36.8%`)** on Tai's `16,534 → 16,496`.
 3. **Negligible Formal Proof Overhead**: Thanks to Checkpoint-Only `&cec` + incremental wave-base verification + Final Golden `&cec`, **100% fail-closed equivalence proof adds only `2.24%–2.31%` CPU overhead** (`24.6 s` across 69 `&cec` calls).
 
+### D. Plan A — 15-Minute Controlled Ablation (`Adaptive-SatRAR` vs `w/o SatRAR`, `b17`, Start `19,701`, `seed=1`, `2/2` Golden `&cec = PASS`)
+
+To test whether extending the budget to **900 s (15 min)** with two-regime gating (`wave == 1` + `wave >= 5`) flips the fixed-budget trade-off, we ran sequential 15-minute runs from `19,701 @ L=101`:
+
+![Figure 6: Plan A 15-Min Controlled Ablation and Synchronous Opportunity-Cost Diagnosis](../results/stage9x_v2_b17_ours_20261216/figures/fig6_planA_15m_ablation.png)
+
+| Metric | `Adaptive-SatRAR` (15m) | `w/o SatRAR` (15m) | Diagnostic Observation |
+| :--- | ---: | ---: | :--- |
+| **Final Verified AND** | `18,108 @ L=108` (`-1,593`) | **`17,882 @ L=109` (`-1,819`)** | `w/o SatRAR` won by `-226` via **4 extra Choice waves** (`19` vs `15`) |
+| **Per-Wave Efficiency** | **`-106.2` ANDs/wave** (`15` waves) | `-95.7` ANDs/wave (`19` waves) | `Adaptive-SatRAR` stays **`+11.0%` stronger per wave** |
+| **Early Velocity (`w01` & `TTT@19,000`)** | **`19,169` (`-532`), `123.0 s`** | `19,214` (`-487`), `138.6 s` | `Adaptive-SatRAR` led early (**15.6 s faster** to `19,000`) |
+| **Late Velocity (`TTT@18,300 / 18,000`)** | `612.5 s` / `> 900 s` | **`448.5 s` / `714.1 s`** | Triggering `satrar_v2` 11× from `w05..w15` cost `~198 s` (`4` waves) |
+| **Verification CPU Overhead** | `221` calls, **`2.06%`** CPU | `266` calls, **`1.98%`** CPU | Formal proof remains ~2% across 15 min |
+
+**Crucial Research Conclusion (Stage 8J → Stage 9X v2 → Stage 10 Roadmap)**:
+- In **Stage 8J** (15m from `19,701`), `Full` (`18,891`) beat `w/o SatRAR` (`19,071`) by **`+180` ANDs (`+28.6%`)**.
+- Upgrading Choice to Stage 9X v2's **tight `K2_A4` Multi-K Choice** lifted `w/o SatRAR` from `19,071` down to **`17,882` (`-1,189` ANDs better in the same 15 min!)**. Because `K2_A4` Choice is still actively dropping `40–157` ANDs/wave through wave 18, firing synchronous `satrar_v2` unconditionally after `wave >= 5` (averaging `0.23` AND/s on `w09..w15`) trades away 4 full Choice waves.
+- Therefore, inside Stage 9X v2, Gate-Native `satrar_v2` delivers positive fixed-budget return when deployed as **(1) Wave-1 kickoff**, **(2) True-stall endgame harvesting** (once Choice itself saturates — proven on Tai's `16,534 → 16,496` where Choice = `0` and `satrar_v2` = `-14`, and `b19` crossing `100,000`), or **(3) Asynchronous parallel execution** alongside Phase-1 donors (zero wave-count penalty — next Stage 10 engineering target).
+
 ---
 
 ## 8. Reproducibility & Artifact Inventory

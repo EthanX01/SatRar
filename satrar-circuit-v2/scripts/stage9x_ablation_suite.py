@@ -64,7 +64,7 @@ def read_aig_header(aig_path: Path) -> tuple[int, int, int, int, int]:
 
 def run_one_arm(
     arm_name: str,
-    enable_satrar: bool,
+    satrar_policy: str,  # "always" | "adaptive" | "off"
     start_aag: Path,
     gold_aig: Path,
     out_dir: Path,
@@ -77,6 +77,7 @@ def run_one_arm(
     mt_bin: Path | None,
     eg_bin: Path | None,
 ) -> dict:
+    enable_satrar = satrar_policy != "off"
     out_dir.mkdir(parents=True, exist_ok=True)
     snap_dir = out_dir / "snapshots"
     snap_dir.mkdir(exist_ok=True)
@@ -147,10 +148,12 @@ def run_one_arm(
         return 0
 
     add_bank(best_aig, best_and, best_lev, "init", is_escape=False)
-    print(f"=== [{arm_name}] seed={seed} enable_satrar={enable_satrar} start={start_and}@{start_lev} budget={budget_s}s ===", flush=True)
+    print(f"=== [{arm_name}] seed={seed} satrar_policy={satrar_policy} start={start_and}@{start_lev} budget={budget_s}s ===", flush=True)
 
     wave = 0
     stall_waves = 0
+    srar_invocations = 0
+    srar_direct_saved = 0
     latest_hotspots: Path | None = None
 
     while time.monotonic() < deadline - 20:
@@ -368,9 +371,22 @@ def run_one_arm(
                             maybe_update(vaig, vand, vlev, "choice", f"w{wave}_{vname}", is_escape=vname.startswith("K4"))
             vcost["choice_wall_s"] += time.monotonic() - t_p3
 
-        # ---- Phase 4: Gate-Native SatRAR Burst (ONLY when enable_satrar=True) ----
-        if enable_satrar and time.monotonic() < deadline - 20:
+        # ---- Phase 4: Gate-Native SatRAR Burst (always / adaptive two-regime / off) ----
+        pre_srar_gain = w_start_and - best_and
+        fire_satrar = False
+        if satrar_policy == "always":
+            fire_satrar = True
+        elif satrar_policy == "adaptive":
+            # Two-Regime Adaptive Gate (derived from 5m ablation):
+            # - Wave 1: fire to capture +12% Wave-1 boost & seed hotspots.tsv for SAT-Guided Window LNS
+            # - Early high-slope waves (pre_srar_gain >= 60 and wave < 5): skip to maximize Choice wave velocity
+            # - Saturation/late regime (wave >= 5 or pre_srar_gain < 60 or stall): activate SatRAR!
+            fire_satrar = (wave == 1) or (wave >= 5) or (pre_srar_gain < 60) or (stall_waves >= 1)
+
+        srar_wave_gain = 0
+        if fire_satrar and time.monotonic() < deadline - 20:
             t_p4 = time.monotonic()
+            srar_invocations += 1
             s_lim = min(14, max(8, int(deadline - time.monotonic() - 16)))
             s_aag = wdir / "srar.aag"
             s_aig = wdir / "srar.aig"
@@ -395,12 +411,14 @@ def run_one_arm(
                     vcost["satrar_pol_cec_s"] += cdt
                     vcost["satrar_cec_calls"] += 1
                     if "Networks are equivalent." in co:
-                        maybe_update(s_pol, pps[-1][0], pps[-1][1], "satrar", f"w{wave}_srar", is_escape=False)
+                        srar_wave_gain = maybe_update(s_pol, pps[-1][0], pps[-1][1], "satrar", f"w{wave}_srar", is_escape=False)
+                        srar_direct_saved += srar_wave_gain
             vcost["satrar_wall_s"] += time.monotonic() - t_p4
 
         wg = w_start_and - best_and
         stall_waves = 0 if wg >= 5 else (stall_waves + 1)
-        print(f"  [{arm_name} s{seed} w{wave:02d}] t={time.monotonic()-t0:.1f}s | {w_start_and} -> {best_and}@{best_lev} (wave=-{wg}, total=-{start_and-best_and})", flush=True)
+        srar_tag = f"srar=-{srar_wave_gain}" if fire_satrar else "srar=SKIP"
+        print(f"  [{arm_name} s{seed} w{wave:02d}] t={time.monotonic()-t0:.1f}s | {w_start_and} -> {best_and}@{best_lev} (wave=-{wg}, {srar_tag}, total=-{start_and-best_and})", flush=True)
 
     # Final independent disk round-trip Golden &cec
     aig_to_aag(best_aig, best_aag)
@@ -436,11 +454,12 @@ def run_one_arm(
             vcost[k] = round(vcost[k], 2)
 
     res = {
-        "arm": arm_name, "enable_satrar": enable_satrar, "seed": seed,
+        "arm": arm_name, "satrar_policy": satrar_policy, "enable_satrar": enable_satrar, "seed": seed,
         "start_and": start_and, "start_lev": start_lev,
         "best_and": best_and, "best_lev": best_lev,
-        "saved": start_and - best_and, "waves": wave, "wall_s": wall_s,
-        "final_cec_ok": final_cec, "ttt": ttt,
+        "saved": start_and - best_and, "waves": wave,
+        "srar_invocations": srar_invocations, "srar_direct_saved": srar_direct_saved,
+        "wall_s": wall_s, "final_cec_ok": final_cec, "ttt": ttt,
         "verification_cost": vcost, "timeline": timeline,
         "best_aag": str(best_aag),
     }
@@ -453,6 +472,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--budget-s", type=int, default=300)
     ap.add_argument("--seeds", nargs="+", type=int, default=[1, 2, 3])
+    ap.add_argument("--mode", choices=["full_vs_wo", "adaptive_vs_wo"], default="full_vs_wo")
     ap.add_argument("--out-dir", default="satrar-circuit-v2/results/stage9x_exp2_ablation_20261216")
     args = ap.parse_args()
 
@@ -469,14 +489,16 @@ def main() -> int:
     out_root = (ROOT / args.out_dir).resolve()
     out_root.mkdir(parents=True, exist_ok=True)
 
-    targets = [19000, 18600, 18300]
+    targets = [19000, 18600, 18300, 18000] if args.budget_s >= 600 else [19000, 18600, 18300]
+    arm_pairs = [("adaptive_satrar", "adaptive"), ("wo_satrar", "off")] if args.mode == "adaptive_vs_wo" else [("full", "always"), ("wo_satrar", "off")]
+    primary_arm = arm_pairs[0][0]
     runs = []
 
     # Paired sequential execution across seeds
     for s in args.seeds:
-        for arm_name, en_srar in [("full", True), ("wo_satrar", False)]:
+        for arm_name, sp in arm_pairs:
             r = run_one_arm(
-                arm_name=arm_name, enable_satrar=en_srar,
+                arm_name=arm_name, satrar_policy=sp,
                 start_aag=start_aag, gold_aig=gold_aig,
                 out_dir=out_root / f"{arm_name}_s{s}",
                 budget_s=args.budget_s, seed=s, targets=targets,
@@ -485,12 +507,12 @@ def main() -> int:
             runs.append(r)
 
     # Aggregate paired stats
-    by_arm = {k: [r for r in runs if r["arm"] == k] for k in ("full", "wo_satrar")}
+    by_arm = {k: [r for r in runs if r["arm"] == k] for k in (primary_arm, "wo_satrar")}
     paired_deltas = []
     for s in args.seeds:
-        rf = next(r for r in by_arm["full"] if r["seed"] == s)
+        rf = next(r for r in by_arm[primary_arm] if r["seed"] == s)
         rw = next(r for r in by_arm["wo_satrar"] if r["seed"] == s)
-        paired_deltas.append({"seed": s, "full_and": rf["best_and"], "wo_satrar_and": rw["best_and"], "satrar_net_gain": rw["best_and"] - rf["best_and"]})
+        paired_deltas.append({"seed": s, f"{primary_arm}_and": rf["best_and"], "wo_satrar_and": rw["best_and"], "satrar_net_gain": rw["best_and"] - rf["best_and"]})
 
     agg = {}
     for arm, rlist in by_arm.items():
@@ -502,6 +524,8 @@ def main() -> int:
             "mean_saved": round(statistics.mean(saveds), 2),
             "all_cec_pass": all(r["final_cec_ok"] for r in rlist),
             "mean_waves": round(statistics.mean(r["waves"] for r in rlist), 2),
+            "mean_srar_invocations": round(statistics.mean(r["srar_invocations"] for r in rlist), 2),
+            "mean_srar_direct_saved": round(statistics.mean(r["srar_direct_saved"] for r in rlist), 2),
             "mean_cec_cpu_share_pct": round(statistics.mean(r["verification_cost"]["cec_cpu_share_pct"] for r in rlist), 2),
             "ttt_by_seed": {str(r["seed"]): r["ttt"] for r in rlist},
         }
