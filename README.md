@@ -32,6 +32,7 @@ Every result below was verified end-to-end (`Networks are equivalent.`) against 
 
 ### Stage 9 & Stage 9X Highlights (Adaptive Budget + Tight Multi-K Choice + SAT-Guided Window LNS)
 
+- **Full Stage 9 / 9X Report & 300 DPI Comparison Figures**: See [`satrar-circuit-v2/docs/STAGE9_STAGE9X_REPORT.md`](satrar-circuit-v2/docs/STAGE9_STAGE9X_REPORT.md) and [`satrar-circuit-v2/results/stage9x_v2_b17_ours_20261216/figures/`](satrar-circuit-v2/results/stage9x_v2_b17_ours_20261216/figures/) (`fig1`–`fig4`).
 - **Stage 9X v2 `b17` Breakthrough (`18,476 @ L=98 → 17,569 @ L=90`, `-907` ANDs in 20 min, `L=1,415`, Golden `&cec = PASS`)**:
   - Strict `≤ +2.5%` multi-depth archive (Leader + Shallowest + Deepest + Escape) + Perturb-then-`&deepsyn -t`/SUPER donors (`odc_g_mfs2`, `fx6/fx8`, `mockturtle`, `egraph`) + **Multi-K Choice Fusion (`if -K 2 -a -A 4` / `K3_A4` / `K4_A4` / `K4_F3`)** directly targeting 2-input AIG AND count + per-wave 10s Gate-Native `satrar_v2` bursts (`-166` ANDs directly harvested by `satrar_v2` across waves!).
   - Simultaneously reduces AIG area by **-36.27%** vs `b17.bench` (**-2,132** beyond ABC Extreme) AND cuts Logic Level from **93 → 90** (**-11 levels shallower** than ABC Extreme).
