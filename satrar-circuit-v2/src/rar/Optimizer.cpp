@@ -1750,6 +1750,109 @@ CheckpointOutcome checkpoint(const aig::Circuit& original, const std::string& or
     return CheckpointOutcome::Published;
 }
 
+void dumpAigHotspots(const std::string& aagPath, const std::string& outPath,
+                     const std::unordered_map<std::uint32_t, std::uint32_t>& zeroHits,
+                     const std::unordered_map<std::uint32_t, std::uint32_t>& posHits) {
+    if (outPath.empty() || !std::filesystem::exists(aagPath)) return;
+    const auto circuit = aig::AagParser::parseFile(aagPath);
+    const auto& nodes = circuit.nodes();
+    const std::size_t n = nodes.size();
+    std::vector<aig::NodeId> varToNode(circuit.stats().maxAigVar + 1, n);
+    for (aig::NodeId id = 0; id < n; ++id) {
+        if (nodes[id].aagVar < varToNode.size()) varToNode[nodes[id].aagVar] = id;
+    }
+    auto litNode = [&](aig::Literal lit) -> aig::NodeId {
+        if (lit.isConstant()) return n;
+        const auto v = lit.variable();
+        return v < varToNode.size() ? varToNode[v] : n;
+    };
+    std::vector<int> refs(n, 0);
+    for (aig::NodeId id = 0; id < n; ++id) {
+        if (!nodes[id].isLogic()) continue;
+        for (const auto lit : nodes[id].inputLiterals()) {
+            const auto u = litNode(lit);
+            if (u < n) ++refs[u];
+        }
+    }
+    for (const auto lit : circuit.primaryOutputs()) {
+        const auto u = litNode(lit);
+        if (u < n) ++refs[u];
+    }
+
+    // Bounded MFFC size helper (temporarily decrements refs, restores immediately)
+    auto computeMffc = [&](aig::NodeId root) -> int {
+        constexpr int kCap = 32;
+        std::vector<aig::NodeId> stack;
+        std::vector<aig::NodeId> decremented;
+        stack.push_back(root);
+        int size = 1;
+        while (!stack.empty() && size < kCap) {
+            const auto u = stack.back();
+            stack.pop_back();
+            for (const auto lit : nodes[u].inputLiterals()) {
+                const auto v = litNode(lit);
+                if (v >= n || !nodes[v].isLogic()) continue;
+                --refs[v];
+                decremented.push_back(v);
+                if (refs[v] == 0) {
+                    ++size;
+                    stack.push_back(v);
+                }
+            }
+        }
+        for (const auto v : decremented) ++refs[v];
+        return size;
+    };
+
+    // Bounded 4-hop fanin cone collector for fast structural reconvergence counting
+    auto collectCone = [&](aig::NodeId start, std::vector<aig::NodeId>& outCone) {
+        outCone.clear();
+        if (start >= n) return;
+        std::vector<std::pair<aig::NodeId, int>> q;
+        q.emplace_back(start, 0);
+        outCone.push_back(start);
+        for (std::size_t head = 0; head < q.size() && outCone.size() < 24; ++head) {
+            const auto [u, d] = q[head];
+            if (d >= 4 || !nodes[u].isLogic()) continue;
+            for (const auto lit : nodes[u].inputLiterals()) {
+                const auto v = litNode(lit);
+                if (v >= n) continue;
+                if (std::find(outCone.begin(), outCone.end(), v) == outCone.end()) {
+                    outCone.push_back(v);
+                    q.emplace_back(v, d + 1);
+                }
+            }
+        }
+    };
+
+    std::ofstream out(outPath);
+    if (!out) return;
+    out << "aag_var\tmffc_size\tfanout\treconvergent\tzero_hits\tpos_hits\n";
+    std::vector<aig::NodeId> c0, c1;
+    c0.reserve(32);
+    c1.reserve(32);
+    for (aig::NodeId id = 0; id < n; ++id) {
+        if (!nodes[id].isLogic() || nodes[id].aagVar == 0) continue;
+        const int mffc = computeMffc(id);
+        const int fo = refs[id];
+        int reconv = 0;
+        const auto inLits = nodes[id].inputLiterals();
+        if (inLits.size() == 2) {
+            collectCone(litNode(inLits[0]), c0);
+            collectCone(litNode(inLits[1]), c1);
+            for (const auto u : c0) {
+                if (std::find(c1.begin(), c1.end(), u) != c1.end()) ++reconv;
+            }
+        }
+        const auto var = nodes[id].aagVar;
+        const auto zit = zeroHits.find(var);
+        const auto pit = posHits.find(var);
+        out << var << '\t' << mffc << '\t' << fo << '\t' << reconv << '\t'
+            << (zit != zeroHits.end() ? zit->second : 0u) << '\t'
+            << (pit != posHits.end() ? pit->second : 0u) << '\n';
+    }
+}
+
 std::string formatTraceMove(const Move& move, const VerifiedMove& verified, std::size_t round, int hop, int total,
                             const char* policy, bool checkpointOnlyCec) {
     const auto& target = attachment(move.alternative).target;
@@ -1885,6 +1988,8 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
     std::size_t commitsSinceBranchSave = 0;
     bool periodicHardFailure = false;
     analysis::CexPatternBank cexBank;
+    std::unordered_map<std::uint32_t, std::uint32_t> hotspotZeroHits;
+    std::unordered_map<std::uint32_t, std::uint32_t> hotspotPosHits;
     std::uint64_t cexRng = static_cast<std::uint64_t>(options.seed) * 0x9e3779b97f4a7c15ULL + 0x517cc1b727220a95ULL;
     if (options.enableSimFilter) {
         cexBank.init(current->circuit().primaryInputIds().size(), cexRng);
@@ -2444,6 +2549,16 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
                 }
             }
             const auto recordMoveStats = [&]() {
+                if (!options.dumpHotspotsPath.empty()) {
+                    const auto tgate = attachment(path.first->alternative).target.wire.destination;
+                    if (tgate < current->circuit().nodes().size()) {
+                        const auto tv = current->circuit().nodes()[tgate].aagVar;
+                        if (tv != 0) {
+                            if (path.first->gain > 0) ++hotspotPosHits[tv];
+                            else if (path.first->gain == 0) ++hotspotZeroHits[tv];
+                        }
+                    }
+                }
                 metrics.zeroGainCommitted += path.first->gain == 0;
                 metrics.negGainCommitted += path.first->gain < 0;
                 metrics.directRedundancyCommitted += path.first->directRemoval;
@@ -2685,6 +2800,9 @@ OptimizeSummary optimize(aig::Circuit circuit, const OptimizeOptions& options, s
         << " cex_harvested=" << metrics.cexHarvested
         << " batch_rounds=" << metrics.batchRounds
         << " batch_extra_commits=" << metrics.batchExtraCommits << '\n';
+    if (!options.dumpHotspotsPath.empty() && aigMode) {
+        dumpAigHotspots(output, options.dumpHotspotsPath, hotspotZeroHits, hotspotPosHits);
+    }
     return summary;
 }
 
@@ -2794,6 +2912,8 @@ int runOptimizeCommand(int argc, char** argv) {
             options.lookaheadStallRounds = std::stoull(need());
         } else if (flag == "--max-batch-commit") {
             options.maxBatchCommit = std::max<std::size_t>(1, std::stoull(need()));
+        } else if (flag == "--dump-hotspots") {
+            options.dumpHotspotsPath = need();
         } else if (flag == "--max-commits" || flag == "--defer-rounds") options.maxCommits = std::stoull(need());
         else if (flag == "--checkpoint-every") options.checkpointEveryCommits = std::stoull(need());
         else if (flag == "--checkpoint-interval-seconds") options.checkpointIntervalSeconds = std::stod(need());

@@ -90,6 +90,8 @@ struct OptimizeOptions {
     std::size_t lookaheadStallRounds = 0;
     /// Maximum provably disjoint-cone positive-gain moves committed per revision rebuild in Greedy checkpoint-only AIG mode.
     std::size_t maxBatchCommit = 1;
+    /// Optional TSV output path dumping per-AND-node SAT hotspot scores (mffc, fanout, reconvergence, hits) for SAT-guided Window LNS.
+    std::string dumpHotspotsPath;
     std::uint32_t seed = 1;
     std::size_t maxAlternatives = 4;
     std::size_t maxTrials = 2000;

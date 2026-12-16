@@ -1,0 +1,866 @@
+{
+  "results": [
+    {
+      "circuit": "b17",
+      "start_mode": "abc_extreme",
+      "ablation_mode": "topo_window_only",
+      "seed": 1,
+      "orig_and": 27567,
+      "orig_lev": 93,
+      "start_and": 19701,
+      "start_lev": 101,
+      "best_and": 19155,
+      "best_lev": 95,
+      "best_latches": 1415,
+      "dg_and": 19155,
+      "dg_lev": 95,
+      "dg_latches": 1415,
+      "delta_vs_start": 546,
+      "pct_vs_orig": 30.51,
+      "wall_s": 253.06,
+      "gens": 3,
+      "final_cec_ok": true,
+      "dg_cec_ok": true,
+      "phase_s": {
+        "init_s": 0.07,
+        "rrr_s": 48.04,
+        "kicks_s": 6.79,
+        "srar_s": 95.5,
+        "choice_s": 60.6,
+        "window_s": 23.84,
+        "polish_s": 9.03
+      },
+      "op_gains": {
+        "rrr": 24,
+        "odc_kicks": 69,
+        "satrar": 317,
+        "choice": 96,
+        "win_topo": 40,
+        "win_sat": 0,
+        "sat_parents": 0
+      },
+      "ucb_counts": {
+        "win_topo": 1,
+        "rrr": 1,
+        "odc_kicks": 2
+      },
+      "srar_ema": {
+        "rrr": 22.522,
+        "window": 5.782,
+        "choice": 8.308,
+        "kick_mt_win_exact": 1.547
+      },
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p1_b17_5m_topo_win/b17/b17_stage9_best.aag",
+      "dg_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p1_b17_5m_topo_win/b17/b17_stage9_depth_guarded.aag",
+      "generations": [
+        {
+          "gen": 1,
+          "elapsed_s": 147.06,
+          "gen_start_and": 19701,
+          "gen_end_best_and": 19370,
+          "gen_delta": 331,
+          "dg_and": 19418,
+          "dg_lev": 99,
+          "archive_size": 12,
+          "events": [
+            {
+              "op": "rrr_deepsyn_Y2",
+              "gdelta": 227,
+              "best_and": 19474
+            },
+            {
+              "op": "win_topo",
+              "gdelta": 67,
+              "best_and": 19407,
+              "wall_s": 23.84
+            },
+            {
+              "op": "choice_K4",
+              "parents": 7,
+              "avg_div": 0.8233,
+              "choice_and": 19418,
+              "gdelta": 0,
+              "best_and": 19370
+            }
+          ]
+        },
+        {
+          "gen": 2,
+          "elapsed_s": 196.23,
+          "gen_start_and": 19370,
+          "gen_end_best_and": 19189,
+          "gen_delta": 181,
+          "dg_and": 19189,
+          "dg_lev": 88,
+          "archive_size": 17,
+          "events": [
+            {
+              "op": "odc_kicks",
+              "gdelta": 45,
+              "best_and": 19325
+            },
+            {
+              "op": "choice_IFG4",
+              "parents": 10,
+              "avg_div": 0.8772,
+              "choice_and": 19229,
+              "gdelta": 96,
+              "best_and": 19189
+            }
+          ]
+        },
+        {
+          "gen": 3,
+          "elapsed_s": 245.35,
+          "gen_start_and": 19189,
+          "gen_end_best_and": 19155,
+          "gen_delta": 34,
+          "dg_and": 19155,
+          "dg_lev": 95,
+          "archive_size": 19,
+          "events": [
+            {
+              "op": "odc_kicks",
+              "gdelta": 34,
+              "best_and": 19155
+            },
+            {
+              "op": "choice_F2",
+              "parents": 10,
+              "avg_div": 0.8759,
+              "choice_and": 19215,
+              "gdelta": 0,
+              "best_and": 19155
+            }
+          ]
+        }
+      ],
+      "tag": "p1_b17_5m_topo_win",
+      "returncode": 0,
+      "suite_wall_s": 253.11
+    },
+    {
+      "circuit": "b17",
+      "start_mode": "abc_extreme",
+      "ablation_mode": "sat_window_only",
+      "seed": 1,
+      "orig_and": 27567,
+      "orig_lev": 93,
+      "start_and": 19701,
+      "start_lev": 101,
+      "best_and": 19132,
+      "best_lev": 100,
+      "best_latches": 1415,
+      "dg_and": 19132,
+      "dg_lev": 100,
+      "dg_latches": 1415,
+      "delta_vs_start": 569,
+      "pct_vs_orig": 30.6,
+      "wall_s": 255.65,
+      "gens": 3,
+      "final_cec_ok": true,
+      "dg_cec_ok": true,
+      "phase_s": {
+        "init_s": 0.08,
+        "rrr_s": 48.02,
+        "kicks_s": 6.63,
+        "srar_s": 103.65,
+        "choice_s": 60.35,
+        "window_s": 17.57,
+        "polish_s": 9.03
+      },
+      "op_gains": {
+        "rrr": 24,
+        "odc_kicks": 76,
+        "satrar": 329,
+        "choice": 119,
+        "win_topo": 0,
+        "win_sat": 21,
+        "sat_parents": 0
+      },
+      "ucb_counts": {
+        "win_sat": 1,
+        "rrr": 1,
+        "odc_kicks": 2
+      },
+      "srar_ema": {
+        "rrr": 22.857,
+        "window": 5.381,
+        "choice": 5.856,
+        "kick_mt_win_exact": 2.258
+      },
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p1_b17_5m_sat_win/b17/b17_stage9_best.aag",
+      "dg_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p1_b17_5m_sat_win/b17/b17_stage9_depth_guarded.aag",
+      "generations": [
+        {
+          "gen": 1,
+          "elapsed_s": 149.21,
+          "gen_start_and": 19701,
+          "gen_end_best_and": 19343,
+          "gen_delta": 358,
+          "dg_and": 19395,
+          "dg_lev": 99,
+          "archive_size": 12,
+          "events": [
+            {
+              "op": "rrr_deepsyn_Y2",
+              "gdelta": 227,
+              "best_and": 19474
+            },
+            {
+              "op": "win_sat",
+              "gdelta": 45,
+              "best_and": 19429,
+              "wall_s": 17.57
+            },
+            {
+              "op": "choice_K4",
+              "parents": 7,
+              "avg_div": 0.7536,
+              "choice_and": 19395,
+              "gdelta": 34,
+              "best_and": 19343
+            }
+          ]
+        },
+        {
+          "gen": 2,
+          "elapsed_s": 197.42,
+          "gen_start_and": 19343,
+          "gen_end_best_and": 19181,
+          "gen_delta": 162,
+          "dg_and": 19181,
+          "dg_lev": 92,
+          "archive_size": 17,
+          "events": [
+            {
+              "op": "odc_kicks",
+              "gdelta": 42,
+              "best_and": 19301
+            },
+            {
+              "op": "choice_IFG4",
+              "parents": 10,
+              "avg_div": 0.8784,
+              "choice_and": 19216,
+              "gdelta": 85,
+              "best_and": 19181
+            }
+          ]
+        },
+        {
+          "gen": 3,
+          "elapsed_s": 246.86,
+          "gen_start_and": 19181,
+          "gen_end_best_and": 19132,
+          "gen_delta": 49,
+          "dg_and": 19132,
+          "dg_lev": 100,
+          "archive_size": 19,
+          "events": [
+            {
+              "op": "odc_kicks",
+              "gdelta": 49,
+              "best_and": 19132
+            },
+            {
+              "op": "choice_K4",
+              "parents": 10,
+              "avg_div": 0.8789,
+              "choice_and": 19186,
+              "gdelta": 0,
+              "best_and": 19132
+            }
+          ]
+        }
+      ],
+      "tag": "p1_b17_5m_sat_win",
+      "returncode": 0,
+      "suite_wall_s": 255.72
+    },
+    {
+      "circuit": "b17",
+      "start_mode": "abc_extreme",
+      "ablation_mode": "full",
+      "seed": 1,
+      "orig_and": 27567,
+      "orig_lev": 93,
+      "start_and": 19701,
+      "start_lev": 101,
+      "best_and": 19190,
+      "best_lev": 87,
+      "best_latches": 1415,
+      "dg_and": 19190,
+      "dg_lev": 87,
+      "dg_latches": 1415,
+      "delta_vs_start": 511,
+      "pct_vs_orig": 30.39,
+      "wall_s": 263.42,
+      "gens": 3,
+      "final_cec_ok": true,
+      "dg_cec_ok": true,
+      "phase_s": {
+        "init_s": 0.08,
+        "rrr_s": 48.07,
+        "kicks_s": 3.42,
+        "srar_s": 98.6,
+        "choice_s": 55.84,
+        "window_s": 42.27,
+        "polish_s": 6.77
+      },
+      "op_gains": {
+        "rrr": 24,
+        "odc_kicks": 45,
+        "satrar": 319,
+        "choice": 87,
+        "win_topo": 28,
+        "win_sat": 8,
+        "sat_parents": 0
+      },
+      "ucb_counts": {
+        "rrr": 1,
+        "odc_kicks": 1,
+        "win_topo": 1,
+        "win_sat": 1,
+        "sat_parents": 0
+      },
+      "srar_ema": {
+        "rrr": 22.902,
+        "kick_mt_win_exact": 8.951,
+        "choice": 6.75,
+        "window": 0.566
+      },
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p1_b17_5m_full/b17/b17_stage9_best.aag",
+      "dg_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p1_b17_5m_full/b17/b17_stage9_depth_guarded.aag",
+      "generations": [
+        {
+          "gen": 1,
+          "elapsed_s": 132.6,
+          "gen_start_and": 19701,
+          "gen_end_best_and": 19264,
+          "gen_delta": 437,
+          "dg_and": 19521,
+          "dg_lev": 97,
+          "archive_size": 15,
+          "events": [
+            {
+              "op": "rrr_deepsyn_Y2",
+              "gdelta": 227,
+              "best_and": 19474
+            },
+            {
+              "op": "odc_kicks",
+              "gdelta": 74,
+              "best_and": 19400
+            },
+            {
+              "op": "choice_F2",
+              "parents": 10,
+              "avg_div": 0.8711,
+              "choice_and": 19313,
+              "gdelta": 87,
+              "best_and": 19264
+            }
+          ]
+        },
+        {
+          "gen": 2,
+          "elapsed_s": 208.84,
+          "gen_start_and": 19264,
+          "gen_end_best_and": 19199,
+          "gen_delta": 65,
+          "dg_and": 19199,
+          "dg_lev": 87,
+          "archive_size": 18,
+          "events": [
+            {
+              "op": "win_topo",
+              "gdelta": 31,
+              "best_and": 19233,
+              "wall_s": 22.15
+            },
+            {
+              "op": "choice_IFG4",
+              "parents": 10,
+              "avg_div": 0.8897,
+              "choice_and": 19241,
+              "gdelta": 0,
+              "best_and": 19199
+            }
+          ]
+        },
+        {
+          "gen": 3,
+          "elapsed_s": 256.37,
+          "gen_start_and": 19199,
+          "gen_end_best_and": 19190,
+          "gen_delta": 9,
+          "dg_and": 19190,
+          "dg_lev": 87,
+          "archive_size": 17,
+          "events": [
+            {
+              "op": "win_sat",
+              "gdelta": 9,
+              "best_and": 19190,
+              "wall_s": 20.12
+            },
+            {
+              "op": "choice_K4",
+              "parents": 10,
+              "avg_div": 0.8845,
+              "choice_and": 19219,
+              "gdelta": 0,
+              "best_and": 19190
+            }
+          ]
+        }
+      ],
+      "tag": "p1_b17_5m_full",
+      "returncode": 0,
+      "suite_wall_s": 263.49
+    },
+    {
+      "circuit": "b18",
+      "start_mode": "abc_extreme",
+      "ablation_mode": "full",
+      "seed": 1,
+      "orig_and": 81710,
+      "orig_lev": 132,
+      "start_and": 55479,
+      "start_lev": 128,
+      "best_and": 52576,
+      "best_lev": 125,
+      "best_latches": 3320,
+      "dg_and": 52576,
+      "dg_lev": 125,
+      "dg_latches": 3320,
+      "delta_vs_start": 2903,
+      "pct_vs_orig": 35.66,
+      "wall_s": 453.37,
+      "gens": 2,
+      "final_cec_ok": true,
+      "dg_cec_ok": true,
+      "phase_s": {
+        "init_s": 0.2,
+        "rrr_s": 82.13,
+        "kicks_s": 12.72,
+        "srar_s": 114.04,
+        "choice_s": 130.81,
+        "window_s": 40.42,
+        "polish_s": 16.11
+      },
+      "op_gains": {
+        "rrr": 896,
+        "odc_kicks": 234,
+        "satrar": 1135,
+        "choice": 544,
+        "win_topo": 94,
+        "win_sat": 0,
+        "sat_parents": 0
+      },
+      "ucb_counts": {
+        "rrr": 1,
+        "odc_kicks": 1,
+        "win_topo": 1,
+        "win_sat": 0,
+        "sat_parents": 0
+      },
+      "srar_ema": {
+        "rrr": 53.832,
+        "choice": 13.986,
+        "window": 4.423
+      },
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p2_b18_8m_full/b18/b18_stage9_best.aag",
+      "dg_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p2_b18_8m_full/b18/b18_stage9_depth_guarded.aag",
+      "generations": [
+        {
+          "gen": 1,
+          "elapsed_s": 259.93,
+          "gen_start_and": 55479,
+          "gen_end_best_and": 52880,
+          "gen_delta": 2599,
+          "dg_and": 53061,
+          "dg_lev": 128,
+          "archive_size": 13,
+          "events": [
+            {
+              "op": "rrr_deepsyn_Y2",
+              "gdelta": 1798,
+              "best_and": 53681
+            },
+            {
+              "op": "odc_kicks",
+              "gdelta": 234,
+              "best_and": 53447
+            },
+            {
+              "op": "choice_F2",
+              "parents": 7,
+              "avg_div": 0.8646,
+              "choice_and": 53061,
+              "gdelta": 386,
+              "best_and": 52880
+            }
+          ]
+        },
+        {
+          "gen": 2,
+          "elapsed_s": 397.95,
+          "gen_start_and": 52880,
+          "gen_end_best_and": 52576,
+          "gen_delta": 304,
+          "dg_and": 52576,
+          "dg_lev": 125,
+          "archive_size": 15,
+          "events": [
+            {
+              "op": "win_topo",
+              "gdelta": 146,
+              "best_and": 52734,
+              "wall_s": 40.42
+            },
+            {
+              "op": "choice_IFG4",
+              "parents": 11,
+              "avg_div": 0.8399,
+              "choice_and": 52576,
+              "gdelta": 158,
+              "best_and": 52576
+            }
+          ]
+        }
+      ],
+      "tag": "p2_b18_8m_full",
+      "returncode": 0,
+      "suite_wall_s": 453.44
+    },
+    {
+      "circuit": "b17",
+      "start_mode": "continuation",
+      "ablation_mode": "full",
+      "seed": 1,
+      "orig_and": 27567,
+      "orig_lev": 93,
+      "start_and": 18589,
+      "start_lev": 98,
+      "best_and": 18546,
+      "best_lev": 99,
+      "best_latches": 1415,
+      "dg_and": 18548,
+      "dg_lev": 97,
+      "dg_latches": 1415,
+      "delta_vs_start": 43,
+      "pct_vs_orig": 32.72,
+      "wall_s": 193.65,
+      "gens": 3,
+      "final_cec_ok": true,
+      "dg_cec_ok": true,
+      "phase_s": {
+        "init_s": 0.08,
+        "rrr_s": 48.17,
+        "kicks_s": 3.15,
+        "srar_s": 52.02,
+        "choice_s": 38.13,
+        "window_s": 37.76,
+        "polish_s": 6.57
+      },
+      "op_gains": {
+        "rrr": 5,
+        "odc_kicks": 0,
+        "satrar": 9,
+        "choice": 0,
+        "win_topo": 27,
+        "win_sat": 2,
+        "sat_parents": 0
+      },
+      "ucb_counts": {
+        "rrr": 1,
+        "odc_kicks": 1,
+        "win_topo": 1,
+        "win_sat": 1,
+        "sat_parents": 0
+      },
+      "srar_ema": {
+        "rrr": 0.451,
+        "kick_mt_win_exact": 0.0,
+        "choice": 1.173,
+        "window": 1.371
+      },
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p3_b17_cont_4m/b17/b17_stage9_best.aag",
+      "dg_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p3_b17_cont_4m/b17/b17_stage9_depth_guarded.aag",
+      "generations": [
+        {
+          "gen": 1,
+          "elapsed_s": 101.69,
+          "gen_start_and": 18589,
+          "gen_end_best_and": 18582,
+          "gen_delta": 7,
+          "dg_and": 18582,
+          "dg_lev": 98,
+          "archive_size": 15,
+          "events": [
+            {
+              "op": "rrr_deepsyn_Y2",
+              "gdelta": 7,
+              "best_and": 18582
+            },
+            {
+              "op": "odc_kicks",
+              "gdelta": 0,
+              "best_and": 18582
+            },
+            {
+              "op": "choice_F3",
+              "parents": 10,
+              "avg_div": 0.858,
+              "choice_and": 18611,
+              "gdelta": 0,
+              "best_and": 18582
+            }
+          ]
+        },
+        {
+          "gen": 2,
+          "elapsed_s": 164.06,
+          "gen_start_and": 18582,
+          "gen_end_best_and": 18548,
+          "gen_delta": 34,
+          "dg_and": 18548,
+          "dg_lev": 97,
+          "archive_size": 19,
+          "events": [
+            {
+              "op": "win_topo",
+              "gdelta": 34,
+              "best_and": 18548,
+              "wall_s": 20.58
+            },
+            {
+              "op": "choice_IFG4",
+              "parents": 10,
+              "avg_div": 0.8797,
+              "choice_and": 18572,
+              "gdelta": 0,
+              "best_and": 18548
+            }
+          ]
+        },
+        {
+          "gen": 3,
+          "elapsed_s": 186.94,
+          "gen_start_and": 18548,
+          "gen_end_best_and": 18546,
+          "gen_delta": 2,
+          "dg_and": 18548,
+          "dg_lev": 97,
+          "archive_size": 22,
+          "events": [
+            {
+              "op": "win_sat",
+              "gdelta": 2,
+              "best_and": 18546,
+              "wall_s": 17.18
+            }
+          ]
+        }
+      ],
+      "tag": "p3_b17_cont_4m",
+      "returncode": 0,
+      "suite_wall_s": 193.71
+    },
+    {
+      "circuit": "b18",
+      "start_mode": "continuation",
+      "ablation_mode": "full",
+      "seed": 1,
+      "orig_and": 81710,
+      "orig_lev": 132,
+      "start_and": 51121,
+      "start_lev": 130,
+      "best_and": 51080,
+      "best_lev": 130,
+      "best_latches": 3320,
+      "dg_and": 51080,
+      "dg_lev": 130,
+      "dg_latches": 3320,
+      "delta_vs_start": 41,
+      "pct_vs_orig": 37.49,
+      "wall_s": 306.58,
+      "gens": 2,
+      "final_cec_ok": true,
+      "dg_cec_ok": true,
+      "phase_s": {
+        "init_s": 0.18,
+        "rrr_s": 81.28,
+        "kicks_s": 11.26,
+        "srar_s": 56.24,
+        "choice_s": 57.8,
+        "window_s": 31.5,
+        "polish_s": 12.58
+      },
+      "op_gains": {
+        "rrr": 1,
+        "odc_kicks": 17,
+        "satrar": 23,
+        "choice": 0,
+        "win_topo": 0,
+        "win_sat": 0,
+        "sat_parents": 0
+      },
+      "ucb_counts": {
+        "rrr": 1,
+        "odc_kicks": 1,
+        "win_topo": 1,
+        "win_sat": 0,
+        "sat_parents": 0
+      },
+      "srar_ema": {
+        "rrr": 1.527,
+        "choice": 1.23
+      },
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p3_b18_cont_5m/b18/b18_stage9_best.aag",
+      "dg_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p3_b18_cont_5m/b18/b18_stage9_depth_guarded.aag",
+      "generations": [
+        {
+          "gen": 1,
+          "elapsed_s": 219.82,
+          "gen_start_and": 51121,
+          "gen_end_best_and": 51080,
+          "gen_delta": 41,
+          "dg_and": 51080,
+          "dg_lev": 130,
+          "archive_size": 13,
+          "events": [
+            {
+              "op": "rrr_deepsyn_Y2",
+              "gdelta": 24,
+              "best_and": 51097
+            },
+            {
+              "op": "odc_kicks",
+              "gdelta": 17,
+              "best_and": 51080
+            },
+            {
+              "op": "choice_F2",
+              "parents": 8,
+              "avg_div": 0.8433,
+              "choice_and": 51134,
+              "gdelta": 0,
+              "best_and": 51080
+            }
+          ]
+        },
+        {
+          "gen": 2,
+          "elapsed_s": 251.32,
+          "gen_start_and": 51080,
+          "gen_end_best_and": 51080,
+          "gen_delta": 0,
+          "dg_and": 51080,
+          "dg_lev": 130,
+          "archive_size": 13,
+          "events": [
+            {
+              "op": "win_topo",
+              "gdelta": 0,
+              "best_and": 51080,
+              "wall_s": 31.5
+            }
+          ]
+        }
+      ],
+      "tag": "p3_b18_cont_5m",
+      "returncode": 0,
+      "suite_wall_s": 306.65
+    },
+    {
+      "circuit": "b19",
+      "start_mode": "continuation",
+      "ablation_mode": "full",
+      "seed": 1,
+      "orig_and": 163520,
+      "orig_lev": 138,
+      "start_and": 102272,
+      "start_lev": 135,
+      "best_and": 102215,
+      "best_lev": 135,
+      "best_latches": 6642,
+      "dg_and": 102215,
+      "dg_lev": 135,
+      "dg_latches": 6642,
+      "delta_vs_start": 57,
+      "pct_vs_orig": 37.49,
+      "wall_s": 499.86,
+      "gens": 1,
+      "final_cec_ok": true,
+      "dg_cec_ok": true,
+      "phase_s": {
+        "init_s": 0.38,
+        "rrr_s": 105.86,
+        "kicks_s": 27.17,
+        "srar_s": 55.4,
+        "choice_s": 102.93,
+        "window_s": 0.0,
+        "polish_s": 18.17
+      },
+      "op_gains": {
+        "rrr": 2,
+        "odc_kicks": 21,
+        "satrar": 34,
+        "choice": 0,
+        "win_topo": 0,
+        "win_sat": 0,
+        "sat_parents": 0
+      },
+      "ucb_counts": {
+        "rrr": 1,
+        "odc_kicks": 1,
+        "win_topo": 0,
+        "win_sat": 0,
+        "sat_parents": 0
+      },
+      "srar_ema": {
+        "rrr": 1.769
+      },
+      "best_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p3_b19_cont_6m/b19/b19_stage9_best.aag",
+      "dg_aag": "/Users/ethan/Desktop/EdaLab/satrar-circuit-v2/results/stage9_benchmark_20261216/p3_b19_cont_6m/b19/b19_stage9_depth_guarded.aag",
+      "generations": [
+        {
+          "gen": 1,
+          "elapsed_s": 310.7,
+          "gen_start_and": 102272,
+          "gen_end_best_and": 102215,
+          "gen_delta": 57,
+          "dg_and": 102215,
+          "dg_lev": 135,
+          "archive_size": 11,
+          "events": [
+            {
+              "op": "rrr_deepsyn_Y2",
+              "gdelta": 36,
+              "best_and": 102236
+            },
+            {
+              "op": "odc_kicks",
+              "gdelta": 21,
+              "best_and": 102215
+            },
+            {
+              "op": "choice_K4",
+              "parents": 8,
+              "avg_div": 0.8517,
+              "choice_and": 102371,
+              "gdelta": 0,
+              "best_and": 102215
+            }
+          ]
+        }
+      ],
+      "tag": "p3_b19_cont_6m",
+      "returncode": 0,
+      "suite_wall_s": 499.93
+    }
+  ]
+}

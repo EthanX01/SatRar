@@ -24,11 +24,21 @@ All active development lives in [`satrar-circuit-v2`](satrar-circuit-v2/) (`satr
 
 Every result below was verified end-to-end (`Networks are equivalent.`) against the original ITC99 `.bench` via official UC Berkeley ABC (`29950dc`) `&cec` on Apple Silicon macOS with exact latch counts (`b17`: 1,415, `b18`: 3,320, `b19`: 6,642):
 
-| Benchmark | Original AIG | Official ABC Extreme (5m) | Stage 8J Single-Shot (Min-Area / Depth-Guarded) | **Stage 8I All-Time Best** | Reduction vs Orig | Improvement vs ABC Extreme | Golden `&cec` |
+| Benchmark | Original AIG | Official ABC Extreme (5m) | Stage 8I Best | **Stage 9 All-Time Best** | Reduction vs Orig | Improvement vs ABC Extreme | Golden `&cec` |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| **`b17`** | 27,567 (lev 93) | 19,701 (lev 101) | **18,891** (lev 109) / 19,289 (lev 96) | **18,589** (lev 98) | **-32.57%** | **-1,112** | **PASS** |
-| **`b18`** | 81,710 (lev 132) | 55,479 (lev 128) | **51,796** (lev 132) / 52,133 (lev 126) | **51,121** (lev 130) | **-37.44%** | **-4,358** | **PASS** |
-| **`b19`** | 163,520 (lev 138) | 112,254 (lev 111) | **105,031** (lev 131) / 109,720 (lev 109) | **102,272** (lev 135) | **-37.46%** | **-9,982** | **PASS** |
+| **`b17`** | 27,567 (L=93) | 19,701 (L=101) | 18,589 (L=98) | **18,546** (L=99) / DG **18,548** (L=97) | **-32.72%** | **-1,155** | **PASS** |
+| **`b18`** | 81,710 (L=132) | 55,479 (L=128) | 51,121 (L=130) | **51,080** (L=130) | **-37.49%** | **-4,399** | **PASS** |
+| **`b19`** | 163,520 (L=138) | 112,254 (L=111) | 102,272 (L=135) | **102,215** (L=135) | **-37.49%** | **-10,039** | **PASS** |
+
+### Stage 9 Highlights (Adaptive Budget + Diversity Choice + SAT-Guided Window LNS)
+
+- **Controlled 5-min A/B on `b17` (start `19,701 @ L=101`, 100% `&cec = PASS`)**:
+  - Stage 8J 5m mean: `19,279.3` (`-421.7`)
+  - Stage 9 `full`: **`19,190 @ L=87`** (`-511`, **-14 levels shallower** than ABC Extreme!)
+  - Stage 9 `topo_window_only`: **`19,155 @ L=95`** (`-546`, `+29.5%` vs Stage 8J)
+  - **Stage 9 `sat_window_only`**: **`19,132 @ L=100`** (`-569`, **`+34.9%` faster net compression than Stage 8J**, beating Topo-Window by `-23` ANDs!)
+- **Adaptive SatRAR Rebalancing on `b18` (8m from `55,479 @ L=128`)**: Slashed SatRAR wall-time share from **51.1% → 25.2%** while still harvesting **-1,135 ANDs** from Gate-Native SatRAR, **-544** from 11-parent Multi-View Choice (`div=0.84–0.86`), and **-94** from Window LNS → **`52,576 @ L=125`** (`-2,903` ANDs & shallower than ABC Extreme in <8 min).
+- **12/12 CTest Suite**: Includes new `test_aig_window` verifying Node-ID-invariant structural fingerprinting, convex sequential-safe window extract/stitch, latch `(Q, D, init)` preservation, and official ABC `&cec`.
 
 ### Post-Mapping Hardware Verification & Multi-Suite Generalization (Stage 8J Final Suite)
 
